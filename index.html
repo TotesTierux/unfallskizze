@@ -1,0 +1,1822 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Unfallskizze</title>
+<meta name="theme-color" content="#24303d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Unfallskizze">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="leaflet.css">
+<script src="leaflet.js"></script>
+<style>
+:root{--bg:#1b2530;--bar:#24303d;--fg:#eef2f6;--muted:#9fb0c2;--acc:#2f80ed;--danger:#e5484d;--line:#3a4a5c;--card:#223040}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px/1.35 system-ui,Roboto,"Segoe UI",sans-serif;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+#app{display:grid;height:100%;width:100%;overflow:hidden;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto auto;grid-template-areas:"head" "stage" "props" "tools"}
+header{grid-area:head;min-width:0;display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--bar);padding-top:calc(6px + env(safe-area-inset-top))}
+header .title{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .title small{display:block;font-weight:400;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+button{font:inherit;color:inherit;background:#33475c;border:0;border-radius:9px;padding:8px 11px;min-height:38px;cursor:pointer}
+button.primary{background:var(--acc)} button.danger{background:var(--danger)} button.ghost{background:transparent}
+button:active{filter:brightness(1.25)}
+button:disabled{opacity:.4}
+#stage{grid-area:stage;position:relative;overflow:hidden;background:#56616d;touch-action:none;min-height:0}
+#cv{position:absolute;left:0;top:0;touch-action:none;display:block}
+#hint{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:rgba(20,28,36,.85);color:#fff;padding:6px 12px;border-radius:16px;font-size:13px;pointer-events:none;transition:opacity .4s;max-width:92%;text-align:center}
+#tools{grid-area:tools;min-width:0;min-height:0;display:flex;overflow-x:auto;gap:2px;padding:4px;background:var(--bar);padding-bottom:calc(4px + env(safe-area-inset-bottom));scrollbar-width:none}
+#tools::-webkit-scrollbar{display:none}
+#tools button{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:60px;padding:5px 3px;font-size:11px;background:transparent;color:#cfd9e3}
+#tools button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tools button.active{background:var(--acc);color:#fff}
+#tools .sep{flex:0 0 1px;background:var(--line);margin:6px 3px}
+#props{grid-area:props;min-width:0;background:#2a3949;padding:6px 8px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;border-top:1px solid var(--line);max-height:40vh;overflow:auto}
+#props[hidden]{display:none}
+#props label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+#props button{min-height:34px;padding:6px 10px;font-size:14px}
+input,select,textarea{font:inherit;color:var(--fg);background:#16202b;border:1px solid var(--line);border-radius:8px;padding:8px;user-select:text;-webkit-user-select:text}
+#props input,#props select{padding:6px}
+input[type=range]{padding:0;width:120px;accent-color:var(--acc)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:10px}
+.sheet{background:var(--card);border-radius:14px;max-width:620px;width:100%;max-height:100%;overflow:auto;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+.sheet.wide{max-width:980px}
+.sheet h3{margin:0 0 10px;font-size:18px}
+.sheet .muted,.muted{color:var(--muted);font-size:13px}
+.form{display:grid;gap:10px}
+.form label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.btnrow{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;background:#2e4054;border-radius:10px;font-size:12px;text-align:center}
+.tile canvas{width:80px;height:44px}
+.pcard{display:grid;grid-template-columns:auto 1fr;gap:8px;padding:10px;background:#2b3c4f;border-radius:10px;margin-bottom:8px}
+.pcard .no{font-weight:700;font-size:20px;min-width:38px;text-align:center}
+.pcard .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pcard .tag{font-size:11px;background:#e5484d;border-radius:6px;padding:2px 6px}
+.sw{width:28px;height:28px;border-radius:50%;border:2px solid transparent;padding:0;min-height:0}
+.sw.on{border-color:#fff}
+.list .item{display:flex;align-items:center;gap:8px;padding:10px;border-radius:10px;background:#2b3c4f;margin-bottom:6px}
+.list .item div{flex:1;min-width:0}
+.menu button{display:block;width:100%;text-align:left;margin-bottom:6px;background:#2e4054}
+.pv{background:#56616d;border-radius:10px;overflow:hidden;display:flex;justify-content:center;align-items:center;min-height:120px}
+.pv canvas,.pv img{max-width:100%;max-height:55vh;display:block;background:#fff}
+.sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 16px;margin-top:10px}
+.sliders label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.sliders input[type=range]{width:100%}
+.modal.full{padding:0}
+.sheet.mapsheet{max-width:none;width:100%;height:100%;border-radius:0;padding:0;display:flex;flex-direction:column;overflow:hidden}
+.mp-top,.mp-bot{display:flex;gap:6px;padding:8px;align-items:center;flex-wrap:wrap;background:var(--card)}
+.mp-top{padding-top:calc(8px + env(safe-area-inset-top))}.mp-bot{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+.mp-top input{flex:1;min-width:0}.mp-bot label{display:flex;gap:6px;align-items:center;font-size:13px;color:#dbe4ee}
+.mp-map{flex:1;position:relative;min-height:0}#mpMap{position:absolute;inset:0;background:#ddd}
+#mpFrame{position:absolute;border:3px solid #e53935;box-shadow:0 0 0 9999px rgba(0,0,0,.28);pointer-events:none;z-index:500;border-radius:2px}
+#mpFrame span{position:absolute;left:6px;top:4px;background:#e53935;color:#fff;font-size:11px;padding:2px 6px;border-radius:4px}
+.leaflet-container{font:12px Roboto,Arial,sans-serif}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#0e151c;color:#fff;padding:10px 16px;border-radius:20px;z-index:80;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90%;text-align:center}
+.spin{width:38px;height:38px;border:4px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.aibox{display:grid;gap:8px;padding:12px;border-radius:12px;background:#1d3550;margin-bottom:10px}
+#busy{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:90;display:none;align-items:center;justify-content:center;color:#fff;font-size:16px}
+@media (orientation:landscape) and (max-height:600px){
+ #app{grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"head head" "tools stage" "tools props"}
+ header{padding-top:4px;padding-bottom:4px}
+ header button{min-height:32px;padding:5px 10px}
+ #tools{flex-direction:column;overflow-y:auto;overflow-x:hidden;padding-bottom:4px;padding-left:calc(4px + env(safe-area-inset-left))}
+ #tools button{min-width:58px;padding:4px 2px}
+ #tools .sep{flex:0 0 1px;margin:3px 6px}
+ #props{max-height:30vh}
+}
+</style>
+</head>
+<body>
+<div id="app">
+ <header>
+  <button id="bMenu" aria-label="Menü">☰</button>
+  <div class="title">Unfallskizze<small id="docTitle">–</small></div>
+  <button id="bData">Daten</button>
+  <button id="bImg">Karte</button>
+  <button id="bPdf" class="primary">PDF</button>
+ </header>
+ <main id="stage"><canvas id="cv"></canvas><div id="hint"></div></main>
+ <div id="props" hidden></div>
+ <nav id="tools"></nav>
+</div>
+<div id="toast"></div>
+<div id="busy"><div style="display:grid;gap:14px;justify-items:center;text-align:center;padding:20px"><div class="spin"></div><div id="busyText" style="white-space:pre-line">Bitte warten …</div><button id="busyCancel" hidden>Abbrechen</button></div></div>
+<input type="file" id="fImg" accept="image/*" hidden>
+<input type="file" id="fJson" accept=".json,application/json" hidden>
+<script>
+'use strict';
+(function(){
+/* ================= Grundlagen ================= */
+const WW=1800, WH=1000;               // Weltkoordinaten der Skizzenfläche
+const $=(s,r)=>(r||document).querySelector(s);
+const NATIVE=!!window.AndroidBridge;
+const cv=$('#cv'), ctx=cv.getContext('2d');
+let dpr=1, CW=1, CH=1;
+const view={s:0.3,tx:0,ty:0,init:false};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pt=w=>({x:Math.round(w.x*10)/10,y:Math.round(w.y*10)/10});
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+const PCOLORS=['#f7d417','#4da3ff','#ff5b4f','#4fd16b','#ff9d2e','#b47cff','#c8c8c8','#ff86cf'];
+const GLASS='#86dbe6';
+const VEH={
+ pkw:{name:'PKW',L:90,B:40},
+ transporter:{name:'Transporter',L:112,B:44},
+ lkw:{name:'LKW',L:190,B:50},
+ bus:{name:'Bus',L:230,B:52},
+ tram:{name:'Straßenbahn',L:300,B:50},
+ krad:{name:'Motorrad',L:48,B:18},
+ roller:{name:'Roller / Moped',L:40,B:16},
+ rad:{name:'Fahrrad',L:44,B:16},
+ escooter:{name:'E-Scooter',L:30,B:14},
+ fuss:{name:'Fußgänger',L:18,B:30},
+};
+const SMALL={krad:1,roller:1,rad:1,escooter:1,fuss:1};
+const LCOLORS={'#111111':'Schwarz','#d32020':'Rot','#1f5fd6':'Blau','#1d8a3a':'Grün'};
+
+/* ================= Zeichenfunktionen ================= */
+function rr(c,x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+function poly(c,p){c.beginPath();c.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);c.closePath();}
+function fs(c,fill,lw){if(fill){c.fillStyle=fill;c.fill();}c.lineWidth=lw||1.6;c.strokeStyle='#111';c.stroke();}
+function circ(c,x,y,r){c.beginPath();c.arc(x,y,r,0,Math.PI*2);}
+function seg(c,x1,y1,x2,y2,lw){c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.lineWidth=lw||1.6;c.strokeStyle='#111';c.stroke();}
+
+function drawVehShape(c,kind,col){
+ const v=VEH[kind]||VEH.pkw, L=v.L, B=v.B, l=L/2, b=B/2;
+ c.save(); c.lineJoin='round'; c.lineCap='round'; c.setLineDash([]);
+ switch(kind){
+ case 'pkw': case 'transporter': {
+  const tr=kind==='transporter';
+  c.fillStyle='#1a1a1a';
+  for(const x of [l*0.58,-l*0.58]){c.fillRect(x-8,-b-2.5,16,5);c.fillRect(x-8,b-2.5,16,5);}
+  rr(c,-l,-b,L,B,B*(tr?0.2:0.3)); fs(c,col,1.8);
+  const f0=tr?l*0.42:l*0.16, f1=tr?l*0.68:l*0.46;
+  poly(c,[f0,-b*0.74,f1,-b*0.84,f1,b*0.84,f0,b*0.74]); fs(c,GLASS,1.2);
+  if(!tr){poly(c,[-l*0.56,-b*0.74,-l*0.8,-b*0.64,-l*0.8,b*0.64,-l*0.56,b*0.74]); fs(c,GLASS,1.2);}
+  else {rr(c,-l*0.92,-b*0.7,l*1.28,B*0.7,3); fs(c,null,1);}
+  const s0=tr?l*0.1:-l*0.5, s1=f0-3;
+  c.beginPath();c.rect(s0,-b*0.94,s1-s0,b*0.18);fs(c,GLASS,1);
+  c.beginPath();c.rect(s0,b*0.76,s1-s0,b*0.18);fs(c,GLASS,1);
+  c.fillStyle='#fff6b0';c.fillRect(l-4,-b*0.78,3,b*0.42);c.fillRect(l-4,b*0.36,3,b*0.42);
+  break;}
+ case 'lkw': {
+  const cab=38;
+  c.fillStyle='#1a1a1a';
+  for(const x of [l-22,-l+24,-l+52]){c.fillRect(x-9,-b-2.5,18,5);c.fillRect(x-9,b-2.5,18,5);}
+  rr(c,-l,-b,L-cab-5,B,3); fs(c,col,1.8);
+  seg(c,-l+4,-b+4,l-cab-9,b-4,1); seg(c,-l+4,b-4,l-cab-9,-b+4,1);
+  rr(c,l-cab,-b*0.94,cab,B*0.94,6); fs(c,col,1.8);
+  poly(c,[l-14,-b*0.78,l-4,-b*0.84,l-4,b*0.84,l-14,b*0.78]); fs(c,GLASS,1.2);
+  break;}
+ case 'bus': case 'tram': {
+  const tram=kind==='tram';
+  c.fillStyle='#1a1a1a';
+  if(!tram) for(const x of [l-35,-l+45]){c.fillRect(x-9,-b-2.5,18,5);c.fillRect(x-9,b-2.5,18,5);}
+  rr(c,-l,-b,L,B,tram?b*0.9:8); fs(c,col,1.8);
+  poly(c,[l-14,-b*0.82,l-3,-b*0.88,l-3,b*0.88,l-14,b*0.82]); fs(c,GLASS,1.2);
+  if(tram){poly(c,[-l+14,-b*0.82,-l+3,-b*0.88,-l+3,b*0.88,-l+14,b*0.82]); fs(c,GLASS,1.2);
+   for(const x of [-L/6,L/6]) seg(c,x,-b,x,b,1.4);
+   poly(c,[-12,0,0,-10,12,0,0,10]); fs(c,null,1.2);}
+  c.beginPath();c.rect(-l+10,-b*0.95,L-28,b*0.17);fs(c,GLASS,1);
+  c.beginPath();c.rect(-l+10,b*0.78,L-28,b*0.17);fs(c,GLASS,1);
+  if(!tram){c.beginPath();c.rect(-20,-8,16,16);fs(c,null,1);c.beginPath();c.rect(40,-8,16,16);fs(c,null,1);}
+  break;}
+ case 'krad': {
+  c.fillStyle='#1a1a1a'; rr(c,l-15,-3,15,6,3); c.fill(); rr(c,-l,-3.5,15,7,3.5); c.fill();
+  c.beginPath();c.ellipse(-2,0,l*0.6,b*0.48,0,0,Math.PI*2); fs(c,col,1.5);
+  seg(c,l*0.5,-b,l*0.5,b,2.4);
+  circ(c,-4,0,6); fs(c,col,1.5); circ(c,-4,0,2.5); fs(c,'#333',0.8);
+  break;}
+ case 'roller': {
+  c.fillStyle='#1a1a1a'; rr(c,l-11,-2.5,11,5,2.5); c.fill(); rr(c,-l,-3,11,6,3); c.fill();
+  rr(c,-l*0.75,-b*0.5,l*1.45,b,4); fs(c,col,1.5);
+  seg(c,l*0.62,-b,l*0.62,b,2.2);
+  circ(c,-4,0,5.5); fs(c,col,1.4);
+  break;}
+ case 'rad': {
+  c.beginPath();c.ellipse(l*0.64,0,8,1.9,0,0,Math.PI*2); fs(c,'#333',1.2);
+  c.beginPath();c.ellipse(-l*0.64,0,8,1.9,0,0,Math.PI*2); fs(c,'#333',1.2);
+  seg(c,-l*0.64,0,l*0.64,0,2);
+  seg(c,l*0.46,-b*0.85,l*0.46,b*0.85,2.4);
+  c.beginPath();c.ellipse(-3,0,4.5,b*0.7,0,0,Math.PI*2); fs(c,col,1.3);
+  circ(c,0,0,4.2); fs(c,col,1.3);
+  break;}
+ case 'escooter': {
+  rr(c,-l,-3,L*0.72,6,3); fs(c,'#555',1.2);
+  c.fillStyle='#1a1a1a'; rr(c,l-6,-2,6,4,2); c.fill();
+  seg(c,-l+L*0.72,0,l-2,0,2); seg(c,l-4,-b,l-4,b,2.4);
+  c.beginPath();c.ellipse(-4,0,4.5,b*0.6,0,0,Math.PI*2); fs(c,col,1.3);
+  circ(c,-2,0,4.2); fs(c,col,1.3);
+  break;}
+ case 'fuss': {
+  c.beginPath();c.ellipse(-1,0,6,b,0,0,Math.PI*2); fs(c,col,1.5);
+  circ(c,1,0,6.5); fs(c,'#f3d2b0',1.5);
+  poly(c,[9,-3.5,15,0,9,3.5]); c.fillStyle='#111'; c.fill();
+  break;}
+ }
+ c.restore();
+}
+
+function label(c,txt,x,y,size){
+ c.save(); c.font=`bold ${size}px Roboto, Arial, sans-serif`; c.textAlign='center'; c.textBaseline='middle';
+ c.lineJoin='round'; c.lineWidth=size*0.24; c.strokeStyle='rgba(255,255,255,.92)'; c.strokeText(txt,x,y);
+ c.fillStyle='#111'; c.fillText(txt,x,y); c.restore();
+}
+
+const SPL=[[-14,-8],[-4,-12],[8,-9],[16,-2],[-10,3],[2,1],[12,8],[-16,10],[-3,12],[6,14],[18,12],[-20,-2],[0,-4],[10,-14]];
+const SYM={
+ anstoss:{name:'Anstoßstelle',w:20,h:20,draw(c){circ(c,0,0,9);fs(c,'#e01e1e',1.2);}},
+ splitter:{name:'Splitterfeld',w:46,h:34,draw(c){c.fillStyle='#111';SPL.forEach(([x,y],i)=>{c.beginPath();if(i%3===0){c.arc(x,y,1.8,0,7);}else{c.moveTo(x-2.2,y+1.6);c.lineTo(x+2.2,y+1.6);c.lineTo(x+(i%2?1:-1),y-2.4);c.closePath();}c.fill();});}},
+ festpunkt:{name:'Festpunkt / Messpunkt',w:22,h:22,draw(c){circ(c,0,0,9);fs(c,'#fff',1.6);seg(c,-6,-6,6,6,1.6);seg(c,6,-6,-6,6,1.6);}},
+ leitpfosten:{name:'Leitpfosten',w:12,h:12,draw(c){circ(c,0,0,4.5);fs(c,'#fff',1.4);circ(c,0,0,1.6);c.fillStyle='#111';c.fill();}},
+ baum:{name:'Baum',w:40,h:40,draw(c){const P=[];for(let i=0;i<6;i++){const a=i*Math.PI/3;P.push([Math.cos(a)*11,Math.sin(a)*11]);}
+  c.lineWidth=1.6;c.strokeStyle='#111';P.forEach(([x,y])=>{circ(c,x,y,8);c.stroke();});c.fillStyle='#fff';P.forEach(([x,y])=>{circ(c,x,y,7.2);c.fill();});circ(c,0,0,10);c.fill();circ(c,0,0,4.5);fs(c,null,1.5);}},
+ lsa:{name:'Lichtzeichenanlage (LSA)',w:16,h:38,draw(c){rr(c,-7,-18,14,36,3);fs(c,'#333',1.4);[['#e53935',-11],['#fbc02d',0],['#43a047',11]].forEach(([f,y])=>{circ(c,0,y,4.2);fs(c,f,0.8);});}},
+ laterne:{name:'Mast / Laterne',w:30,h:30,draw(c){for(let i=0;i<8;i++){const a=i*Math.PI/4;seg(c,Math.cos(a)*8,Math.sin(a)*8,Math.cos(a)*14,Math.sin(a)*14,1.3);}circ(c,0,0,6.5);fs(c,'#fff',1.6);}},
+ vz205:{name:'Vorfahrt gewähren (Z. 205)',w:36,h:32,draw(c){poly(c,[-17,-14,17,-14,0,15]);fs(c,'#fff',1);poly(c,[-17,-14,17,-14,0,15]);c.lineWidth=4;c.strokeStyle='#d32020';c.stroke();}},
+ vz206:{name:'Halt. Vorfahrt gewähren (Z. 206)',w:36,h:36,draw(c){const p=[];for(let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4;p.push(Math.cos(a)*17,Math.sin(a)*17);}poly(c,p);fs(c,'#d32020',1.2);c.fillStyle='#fff';c.font='bold 8.5px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('STOP',0,0.5);}},
+ vz306:{name:'Vorfahrtstraße (Z. 306)',w:36,h:36,draw(c){poly(c,[0,-17,17,0,0,17,-17,0]);fs(c,'#fff',1.2);poly(c,[0,-12,12,0,0,12,-12,0]);fs(c,'#f7c600',0.8);}},
+ zebra:{name:'Fußgängerüberweg',w:50,h:100,draw(c){c.fillStyle='#111';for(let y=-48;y<48;y+=16){c.fillRect(-25,y,50,8);}}},
+ pfeil:{name:'Fahrtrichtung',w:60,h:24,draw(c){poly(c,[-30,-4,10,-4,10,-11,30,0,10,11,10,4,-30,4]);fs(c,'#111',1);}},
+ nord:{name:'Nordrichtung',w:34,h:46,draw(c){poly(c,[0,-20,9,10,0,4,-9,10]);fs(c,'#111',1.2);c.fillStyle='#111';c.font='bold 13px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('N',0,18);}},
+};
+
+const LST={
+ solid:{name:'Linie'},
+ dashed:{name:'Leitlinie (gestrichelt)'},
+ curb:{name:'Fahrbahnrand / Bordstein'},
+ brake:{name:'Bremsspur',legend:'Bremsspur'},
+ skid:{name:'Schleuderspur',legend:'Schleuderspur'},
+ scrape:{name:'Kratzspur',legend:'Kratzspur'},
+ path:{name:'Fahrlinie mit Pfeil',legend:'Fahrtrichtung'},
+ arrow:{name:'Pfeil',legend:null},
+ guardrail:{name:'Schutzplanke',legend:'Schutzplanke'},
+ bridge:{name:'Brücke / Bauwerkskante',legend:'Brücke / Bauwerk'},
+};
+
+function tracePath(c,p,smooth){
+ c.beginPath(); c.moveTo(p[0].x,p[0].y);
+ if(smooth&&p.length>2){
+  for(let i=1;i<p.length-1;i++){const mx=(p[i].x+p[i+1].x)/2,my=(p[i].y+p[i+1].y)/2;c.quadraticCurveTo(p[i].x,p[i].y,mx,my);}
+  c.lineTo(p[p.length-1].x,p[p.length-1].y);
+ } else for(let i=1;i<p.length;i++) c.lineTo(p[i].x,p[i].y);
+}
+function offsetPts(p,d){
+ return p.map((q,i)=>{const a=p[Math.max(0,i-1)],b=p[Math.min(p.length-1,i+1)];let tx=b.x-a.x,ty=b.y-a.y;const n=Math.hypot(tx,ty)||1;tx/=n;ty/=n;return {x:q.x-ty*d,y:q.y+tx*d};});
+}
+function resample(p,step){
+ const out=[{x:p[0].x,y:p[0].y}];let carry=0;
+ for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i];const L=dist(a,b);let t=step-carry;while(t<=L){out.push({x:a.x+(b.x-a.x)*t/L,y:a.y+(b.y-a.y)*t/L});t+=step;}carry=L-(t-step);}
+ return out;
+}
+function arrowHead(c,p,size){
+ const n=p.length; const b=p[n-1]; let a=p[n-2];
+ for(let i=n-2;i>=0;i--){a=p[i];if(dist(a,b)>size*0.6)break;}
+ const ang=Math.atan2(b.y-a.y,b.x-a.x);
+ c.save();c.translate(b.x,b.y);c.rotate(ang);c.setLineDash([]);c.beginPath();c.moveTo(0,0);c.lineTo(-size,-size*0.45);c.lineTo(-size*0.8,0);c.lineTo(-size,size*0.45);c.closePath();c.fill();c.restore();
+}
+function drawLine(c,o){
+ const p=o.pts; if(!p||p.length<2) return;
+ const w=o.w||2.5, col=o.color||'#111111';
+ c.save(); c.strokeStyle=col; c.fillStyle=col; c.lineCap='round'; c.lineJoin='round'; c.setLineDash([]);
+ switch(o.style){
+  case 'dashed': c.setLineDash([24,18]); c.lineCap='butt'; tracePath(c,p,o.smooth); c.lineWidth=w; c.stroke(); break;
+  case 'curb': tracePath(c,p,o.smooth); c.lineWidth=w*1.7; c.stroke(); break;
+  case 'brake': case 'skid': {
+   const d=3.2+w*1.2; if(o.style==='skid'){c.setLineDash([14,9]);c.lineCap='butt';}
+   c.lineWidth=Math.max(1.2,w*0.75);
+   tracePath(c,offsetPts(p,-d),o.smooth); c.stroke(); tracePath(c,offsetPts(p,d),o.smooth); c.stroke(); break;}
+  case 'scrape': {
+   const r=resample(p,6+w); const z=r.map((q,i)=>{const a=r[Math.max(0,i-1)],b=r[Math.min(r.length-1,i+1)];let tx=b.x-a.x,ty=b.y-a.y;const n=Math.hypot(tx,ty)||1;const s=(i%2?1:-1)*(3+w);return {x:q.x-ty/n*s,y:q.y+tx/n*s};});
+   if(z.length<2) z.push(p[p.length-1]); tracePath(c,z,false); c.lineWidth=Math.max(1,w*0.6); c.stroke(); break;}
+  case 'path': c.setLineDash([16,11]); c.lineCap='butt'; tracePath(c,p,o.smooth); c.lineWidth=w; c.stroke(); arrowHead(c,p,14+w*3); break;
+  case 'arrow': tracePath(c,p,o.smooth); c.lineWidth=w; c.stroke(); arrowHead(c,p,14+w*3); break;
+  case 'surface': c.strokeStyle='#fff'; c.lineCap='butt'; tracePath(c,p,o.smooth); c.lineWidth=w; c.stroke(); break;
+  case 'guardrail': { const g=o.color&&o.color!=='#111111'?o.color:'#1e3a8a'; c.strokeStyle=g; c.lineWidth=Math.max(1.1,w*0.55);
+   for(const d of [-w*1.3,0,w*1.3]){tracePath(c,d?offsetPts(p,d):p,o.smooth);c.stroke();} break;}
+  case 'bridge': { const d=w*1.6; c.lineWidth=w*0.9;
+   const A=offsetPts(p,-d),B=offsetPts(p,d); tracePath(c,A,o.smooth); c.stroke(); tracePath(c,B,o.smooth); c.stroke();
+   const wing=(P,i,j,sg)=>{const a=P[i],b=P[j];const dx=a.x-b.x,dy=a.y-b.y,L=Math.hypot(dx,dy)||1;const ux=dx/L,uy=dy/L;c.beginPath();c.moveTo(a.x,a.y);c.lineTo(a.x+(ux*0.7-uy*sg*0.7)*12,a.y+(uy*0.7+ux*sg*0.7)*12);c.stroke();};
+   const n=p.length-1; wing(A,0,1,1); wing(B,0,1,-1); wing(A,n,n-1,-1); wing(B,n,n-1,1); break;}
+  default: tracePath(c,p,o.smooth); c.lineWidth=w; c.stroke();
+ }
+ c.restore();
+}
+function fmtM(v){v=String(v==null?'':v).trim().replace('.',',');return (v||'?')+' m';}
+function dimValue(o){if(o.auto&&doc.meta.scale>0)return String(Math.round(dist(o.a,o.b)/doc.meta.scale*10)/10);return o.value;}
+function drawDim(c,o){
+ const a=o.a,b=o.b; const L=dist(a,b); if(L<1) return;
+ const ux=(b.x-a.x)/L, uy=(b.y-a.y)/L, nx=-uy, ny=ux, col=o.color||'#111111';
+ c.save(); c.strokeStyle=col; c.fillStyle=col; c.lineWidth=1.6; c.setLineDash([]); c.lineCap='butt';
+ c.beginPath(); c.moveTo(a.x,a.y); c.lineTo(b.x,b.y); c.stroke();
+ c.beginPath(); c.moveTo(a.x-nx*10,a.y-ny*10); c.lineTo(a.x+nx*10,a.y+ny*10); c.moveTo(b.x-nx*10,b.y-ny*10); c.lineTo(b.x+nx*10,b.y+ny*10); c.stroke();
+ const ah=Math.min(12,L/3);
+ for(const [p,s] of [[a,1],[b,-1]]){c.beginPath();c.moveTo(p.x,p.y);c.lineTo(p.x+s*ux*ah-nx*ah*0.38,p.y+s*uy*ah-ny*ah*0.38);c.lineTo(p.x+s*ux*ah+nx*ah*0.38,p.y+s*uy*ah+ny*ah*0.38);c.closePath();c.fill();}
+ let ang=Math.atan2(uy,ux); if(ang>Math.PI/2+1e-6||ang<-Math.PI/2+1e-6){ang+=Math.PI;}
+ const mx=(a.x+b.x)/2+Math.sin(ang)*15, my=(a.y+b.y)/2-Math.cos(ang)*15;
+ const t=fmtM(dimValue(o)); c.translate(mx,my); c.rotate(ang);
+ c.font='bold 20px Roboto, Arial, sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+ const tw=c.measureText(t).width; c.fillStyle='rgba(255,255,255,.9)'; c.fillRect(-tw/2-3,-12,tw+6,24);
+ c.fillStyle=col; c.fillText(t,0,1);
+ c.restore();
+}
+function drawText(c,o){
+ c.save(); c.translate(o.x,o.y); c.rotate(o.rot||0); c.scale(o.s||1,o.s||1);
+ c.font=`${o.bold?'bold ':''}${o.size||24}px Roboto, Arial, sans-serif`; c.textAlign='center'; c.textBaseline='middle';
+ c.lineJoin='round'; c.lineWidth=(o.size||24)*0.22; c.strokeStyle='rgba(255,255,255,.92)'; c.strokeText(o.text,0,0);
+ c.fillStyle=o.color||'#111111'; c.fillText(o.text,0,0); c.restore();
+}
+function normAng(a){a=a%(2*Math.PI);if(a>Math.PI)a-=2*Math.PI;if(a<=-Math.PI)a+=2*Math.PI;return a;}
+function drawObj(c,o){
+ if(o.type==='road') return;
+ if(o.type==='veh'){
+  const p=part(o.pid); if(!p) return; const v=VEH[p.kind]||VEH.pkw;
+  c.save(); c.translate(o.x,o.y); c.rotate(o.rot); c.scale(o.s,o.s); drawVehShape(c,p.kind,p.color);
+  if(!SMALL[p.kind]){ if(Math.cos(o.rot)<-0.02||(Math.abs(Math.cos(o.rot))<=0.02&&Math.sin(o.rot)>0)) c.rotate(Math.PI); label(c,pno(p),0,0,p.kind==='pkw'?18:22);}
+  c.restore();
+  if(SMALL[p.kind]){const off=(v.B/2)*o.s+16; label(c,pno(p),o.x-Math.sin(o.rot)*off,o.y+Math.cos(o.rot)*off,20);}
+ } else if(o.type==='sym'){
+  const s=SYM[o.kind]; if(!s) return; c.save(); c.translate(o.x,o.y); c.rotate(o.rot); c.scale(o.s,o.s); s.draw(c); c.restore();
+ } else if(o.type==='line') drawLine(c,o);
+ else if(o.type==='dim') drawDim(c,o);
+ else if(o.type==='text') drawText(c,o);
+}
+
+/* ================= Dokument ================= */
+let S={}; try{S=JSON.parse(localStorage.getItem('us_settings')||'{}')||{};}catch(e){S={};}
+function saveSettings(){try{localStorage.setItem('us_settings',JSON.stringify(S));}catch(e){}}
+function todayISO(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function newDoc(){return {id:'d'+uid(),meta:{dst:S.dst||'',ort:'',zeit:'',von:S.von||'',am:todayISO(),vg:''},parts:[],objs:[],bgm:null};}
+let doc=newDoc();
+let bgCanvas=null, bgData=null, bgDirty=false;
+let sel=null, temp=null, tool='select';
+const T={style:'solid',color:'#111111',w:2.5,eraseR:18};
+const part=id=>doc.parts.find(p=>p.id===id);
+const pno=p=>String(doc.parts.indexOf(p)+1).padStart(2,'0');
+const kindName=p=>(VEH[p.kind]||VEH.pkw).name;
+const isBox=o=>o&&(o.type==='veh'||o.type==='sym'||o.type==='text');
+
+/* ---------- Undo ---------- */
+let undoS=[], redoS=[], pend=null;
+function ser(){return JSON.stringify({meta:doc.meta,parts:doc.parts,objs:doc.objs,bgm:doc.bgm});}
+function cloneBg(){if(!bgCanvas)return null;const c=document.createElement('canvas');c.width=bgCanvas.width;c.height=bgCanvas.height;c.getContext('2d').drawImage(bgCanvas,0,0);return c;}
+function snap(withBg){const e={state:ser()};if(withBg)e.bg=cloneBg();return e;}
+function begin(withBg){if(!pend)pend=snap(withBg);}
+function commit(force){
+ if(pend){ if(force||pend.state!==ser()){undoS.push(pend);redoS.length=0;trimUndo();} pend=null; }
+ if(force) bgDirty=true;
+ changed();
+}
+function trimUndo(){while(undoS.length>40)undoS.shift();let n=0;for(let i=undoS.length-1;i>=0;i--){if(undoS[i].bg!==undefined){n++;if(n>6){undoS.splice(i,1);}}}}
+function applyEntry(e){const st=JSON.parse(e.state);doc.meta=st.meta;doc.parts=st.parts;doc.objs=st.objs;doc.bgm=st.bgm;if(e.bg!==undefined){bgCanvas=e.bg;bgDirty=true;}sel=null;temp=null;updateProps();render();changed();}
+function undo(){const e=undoS.pop();if(!e){toast('Nichts rückgängig zu machen');return;}redoS.push({state:ser(),bg:e.bg!==undefined?cloneBg():undefined});applyEntry(e);}
+function redo(){const e=redoS.pop();if(!e)return;undoS.push({state:ser(),bg:e.bg!==undefined?cloneBg():undefined});applyEntry(e);}
+function edit(fn,withBg){begin(withBg);fn();commit(!!withBg);render();}
+
+/* ---------- Speicher ---------- */
+const store={
+ db:null,
+ async open(){if(!window.indexedDB)return;try{this.db=await new Promise((res,rej)=>{const r=indexedDB.open('unfallskizze',1);r.onupgradeneeded=()=>r.result.createObjectStore('docs',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}catch(e){this.db=null;}},
+ rq(r){return new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});},
+ os(m){return this.db.transaction('docs',m).objectStore('docs');},
+ async put(rec){if(this.db)return this.rq(this.os('readwrite').put(rec));localStorage.setItem('us_doc_'+rec.id,JSON.stringify(rec));const ix=this.idx();if(!ix.includes(rec.id)){ix.push(rec.id);localStorage.setItem('us_idx',JSON.stringify(ix));}},
+ async get(id){if(this.db)return this.rq(this.os('readonly').get(id));try{return JSON.parse(localStorage.getItem('us_doc_'+id));}catch(e){return null;}},
+ async del(id){if(this.db)return this.rq(this.os('readwrite').delete(id));localStorage.removeItem('us_doc_'+id);localStorage.setItem('us_idx',JSON.stringify(this.idx().filter(x=>x!==id)));},
+ async all(){if(this.db)return this.rq(this.os('readonly').getAll());return this.idx().map(id=>{try{return JSON.parse(localStorage.getItem('us_doc_'+id));}catch(e){return null;}}).filter(Boolean);},
+ idx(){try{return JSON.parse(localStorage.getItem('us_idx')||'[]');}catch(e){return [];}}
+};
+let saveTimer=0;
+function changed(){clearTimeout(saveTimer);saveTimer=setTimeout(persist,900);updateTitle();}
+function docTitle(){const m=doc.meta;return m.vg||m.ort||'Neue Skizze';}
+function updateTitle(){const m=doc.meta;$('#docTitle').textContent=[m.vg?('Vorgang '+m.vg):'',m.ort,fmtDate(m.zeit)].filter(Boolean).join(' · ')||'Neue Skizze – Daten eintragen';}
+async function persist(){
+ clearTimeout(saveTimer);
+ try{
+  if(bgDirty){bgData=bgCanvas?bgCanvas.toDataURL('image/png'):null;bgDirty=false;}
+  await store.put({id:doc.id,updated:Date.now(),title:docTitle(),sub:[doc.meta.ort,fmtDate(doc.meta.zeit)].filter(Boolean).join(' · '),state:ser(),bg:bgData});
+  localStorage.setItem('us_last',doc.id);
+ }catch(e){toast('Speichern fehlgeschlagen – bitte als Projektdatei exportieren');}
+}
+function loadImage(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src;});}
+async function loadRecord(rec){
+ const st=JSON.parse(rec.state); doc={id:rec.id,meta:st.meta,parts:st.parts||[],objs:st.objs||[],bgm:st.bgm||null};
+ bgCanvas=null;bgData=rec.bg||null;bgDirty=false;
+ if(rec.bg){try{const im=await loadImage(rec.bg);bgCanvas=document.createElement('canvas');bgCanvas.width=im.naturalWidth;bgCanvas.height=im.naturalHeight;bgCanvas.getContext('2d').drawImage(im,0,0);}catch(e){bgCanvas=null;}}
+ if(!bgCanvas) doc.bgm=null;
+ const nObj=doc.objs.find(o=>o.type==='sym'&&o.kind==='nord'&&o.ai); if(nObj){doc.meta.northRot=nObj.rot||0;doc.objs=doc.objs.filter(o=>!(o.type==='sym'&&o.kind==='nord'&&o.ai));}
+ undoS=[];redoS=[];pend=null;sel=null;temp=null;
+ updateTitle();updateProps();fitView();render();
+}
+
+/* ================= Ansicht & Rendering ================= */
+const stage=$('#stage');
+function resize(){
+ dpr=window.devicePixelRatio||1; CW=stage.clientWidth; CH=stage.clientHeight;
+ cv.width=Math.max(1,Math.round(CW*dpr)); cv.height=Math.max(1,Math.round(CH*dpr)); cv.style.width=CW+'px'; cv.style.height=CH+'px';
+ if(!view.init&&CW>10&&CH>10){fitView();view.init=true;}
+ render();
+}
+new ResizeObserver(resize).observe(stage);
+function fitView(){if(CW<10)return;view.s=Math.min((CW-20)/WW,(CH-20)/WH);view.tx=(CW-WW*view.s)/2;view.ty=(CH-WH*view.s)/2;render();}
+function s2w(p){return {x:(p.x-view.tx)/view.s,y:(p.y-view.ty)/view.s};}
+function w2s(p){return {x:p.x*view.s+view.tx,y:p.y*view.s+view.ty};}
+let rqf=0; function render(){if(!rqf)rqf=requestAnimationFrame(drawScreen);}
+function drawBg(c){const b=doc.bgm;if(!b||!bgCanvas)return;c.save();c.translate(b.cx,b.cy);c.rotate(b.rot||0);c.imageSmoothingQuality='high';c.drawImage(bgCanvas,-b.w/2,-b.h/2,b.w,b.h);c.restore();}
+function drawWorld(c){
+ c.fillStyle='#fff'; c.fillRect(0,0,WW,WH);
+ if(doc.bgm&&bgCanvas&&doc.bgm.vis!==false){c.save();c.globalAlpha=doc.bgm.op==null?1:doc.bgm.op;drawBg(c);c.restore();}
+ const rds=doc.objs.filter(o=>o.type==='road'); if(rds.length) drawRoads(c,rds);
+ for(const o of doc.objs) if(o.type!=='road') drawObj(c,o);
+ drawOverlays(c);
+}
+function niceScale(sc){ // Länge in m für Maßstabsleiste (ca. 150–320 Einheiten)
+ for(const m of [1,2,5,10,15,20,25,30,40,50,75,100,150,200,250,500,1000]) if(m*sc>=150) return m; return 1000;}
+function drawOverlays(c){
+ const nr=doc.meta.northRot;
+ if(typeof nr==='number'){c.save();c.translate(WW-58,78);c.fillStyle='rgba(255,255,255,.85)';c.beginPath();c.arc(0,0,34,0,7);c.fill();c.rotate(nr);c.scale(1.35,1.35);SYM.nord.draw(c);c.restore();}
+ const sc=doc.meta.scale;
+ if(sc>0){const m=niceScale(sc), L=m*sc, x0=40, y0=WH-42, h=10;
+  c.save();c.fillStyle='rgba(255,255,255,.85)';c.fillRect(x0-14,y0-34,L+58,56);
+  for(let i=0;i<4;i++){c.fillStyle=i%2?'#fff':'#111';c.fillRect(x0+i*L/4,y0,L/4,h);}
+  c.strokeStyle='#111';c.lineWidth=1.4;c.strokeRect(x0,y0,L,h);
+  c.fillStyle='#111';c.font='bold 16px Roboto, Arial, sans-serif';c.textAlign='center';c.textBaseline='bottom';
+  c.fillText('0',x0,y0-4);c.fillText(String(m/2).replace('.',','),x0+L/2,y0-4);c.fillText(m+' m',x0+L,y0-4);
+  c.restore();}
+}
+let cursor=null;
+function drawScreen(){
+ rqf=0; const c=ctx; c.setTransform(dpr,0,0,dpr,0,0); c.fillStyle='#56616d'; c.fillRect(0,0,CW,CH);
+ c.save(); c.translate(view.tx,view.ty); c.scale(view.s,view.s);
+ const k=1/view.s;
+ c.fillStyle='rgba(0,0,0,.28)'; c.fillRect(5*k,5*k,WW,WH);
+ if(tool==='bg'&&doc.bgm&&bgCanvas){c.save();c.globalAlpha=0.35;drawBg(c);c.restore();}
+ c.save(); c.beginPath(); c.rect(0,0,WW,WH); c.clip(); drawWorld(c); if(temp) drawObj(c,temp); c.restore();
+ c.lineWidth=2*k; c.strokeStyle='#d22'; c.strokeRect(0,0,WW,WH);
+ if(sel&&doc.objs.includes(sel)) drawSel(c,sel,k);
+ if(tool==='bg'&&doc.bgm){const b=doc.bgm;c.save();c.translate(b.cx,b.cy);c.rotate(b.rot||0);c.setLineDash([10*k,6*k]);c.lineWidth=2*k;c.strokeStyle='#2f80ed';c.strokeRect(-b.w/2,-b.h/2,b.w,b.h);c.restore();}
+ if(tool==='erase'&&cursor){c.beginPath();c.arc(cursor.x,cursor.y,T.eraseR,0,7);c.lineWidth=1.5*k;c.strokeStyle='#2f80ed';c.setLineDash([4*k,3*k]);c.stroke();}
+ c.restore();
+}
+function boxOf(o){
+ if(o.type==='veh'){const p=part(o.pid);const v=VEH[p?p.kind:'pkw'];return {hw:v.L/2,hh:Math.max(v.B/2,9)};}
+ if(o.type==='sym'){const s=SYM[o.kind]||{w:20,h:20};return {hw:s.w/2,hh:s.h/2};}
+ if(o.type==='text'){ctx.save();ctx.font=`${o.bold?'bold ':''}${o.size||24}px Roboto, Arial, sans-serif`;const w=ctx.measureText(o.text).width;ctx.restore();return {hw:w/2+4,hh:(o.size||24)*0.62};}
+ return {hw:10,hh:10};
+}
+function handles(o){
+ const r=[]; const k=1/view.s;
+ if(isBox(o)){const b=boxOf(o),c=Math.cos(o.rot||0),s=Math.sin(o.rot||0),hw=b.hw*(o.s||1),hh=b.hh*(o.s||1);const fx=hw+34*k;
+  r.push({kind:'rot',x:o.x+c*fx,y:o.y+s*fx});r.push({kind:'scale',x:o.x+c*hw-s*hh,y:o.y+s*hw+c*hh});}
+ else if(o.type==='line'){if(o.pts.length<=8)o.pts.forEach((q,i)=>r.push({kind:'vertex',i,x:q.x,y:q.y}));else{r.push({kind:'vertex',i:0,x:o.pts[0].x,y:o.pts[0].y});const l=o.pts.length-1;r.push({kind:'vertex',i:l,x:o.pts[l].x,y:o.pts[l].y});}}
+ else if(o.type==='dim'){r.push({kind:'dimA',x:o.a.x,y:o.a.y},{kind:'dimB',x:o.b.x,y:o.b.y});}
+ return r;
+}
+function drawSel(c,o,k){
+ c.save(); c.strokeStyle='#2f80ed'; c.fillStyle='#fff'; c.lineWidth=2*k;
+ if(isBox(o)){
+  const b=boxOf(o),sc=o.s||1; c.save(); c.translate(o.x,o.y); c.rotate(o.rot||0);
+  c.setLineDash([6*k,4*k]); c.strokeRect(-b.hw*sc-4*k,-b.hh*sc-4*k,b.hw*sc*2+8*k,b.hh*sc*2+8*k); c.setLineDash([]);
+  c.beginPath(); c.moveTo(b.hw*sc+4*k,0); c.lineTo(b.hw*sc+34*k,0); c.stroke(); c.restore();
+  for(const h of handles(o)){
+   if(h.kind==='rot'){c.beginPath();c.arc(h.x,h.y,12*k,0,7);c.fillStyle='#2f80ed';c.fill();c.strokeStyle='#fff';c.lineWidth=2*k;c.beginPath();c.arc(h.x,h.y,6*k,-2.4,1.6);c.stroke();}
+   else {c.fillStyle='#fff';c.strokeStyle='#2f80ed';c.lineWidth=2.5*k;c.beginPath();c.rect(h.x-8*k,h.y-8*k,16*k,16*k);c.fill();c.stroke();}
+  }
+ } else {
+  if(o.type==='line'){c.globalAlpha=0.35;c.lineWidth=(o.w||2.5)*2+10*k;c.lineCap='round';c.lineJoin='round';tracePath(c,o.pts,o.smooth);c.stroke();c.globalAlpha=1;}
+  if(o.type==='dim'){c.globalAlpha=0.35;c.lineWidth=14*k;c.lineCap='round';c.beginPath();c.moveTo(o.a.x,o.a.y);c.lineTo(o.b.x,o.b.y);c.stroke();c.globalAlpha=1;}
+  for(const h of handles(o)){c.beginPath();c.arc(h.x,h.y,10*k,0,7);c.fillStyle='#fff';c.fill();c.lineWidth=3*k;c.strokeStyle='#2f80ed';c.stroke();}
+ }
+ c.restore();
+}
+
+/* ================= Treffer & Geometrie ================= */
+function toLocal(o,w){const dx=w.x-o.x,dy=w.y-o.y,c=Math.cos(-(o.rot||0)),s=Math.sin(-(o.rot||0));return {x:dx*c-dy*s,y:dx*s+dy*c};}
+function distSeg(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;let t=l?((p.x-a.x)*dx+(p.y-a.y)*dy)/l:0;t=clamp(t,0,1);return Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy));}
+function distPoly(p,pts){let m=1e9;for(let i=1;i<pts.length;i++)m=Math.min(m,distSeg(p,pts[i-1],pts[i]));return m;}
+function hitObj(w){
+ const tol=14/view.s;
+ for(let i=doc.objs.length-1;i>=0;i--){const o=doc.objs[i];
+  if(o.type==='road'||o.lock)continue;
+  if(isBox(o)){const b=boxOf(o),l=toLocal(o,w),sc=o.s||1;if(Math.abs(l.x)<=b.hw*sc+tol&&Math.abs(l.y)<=b.hh*sc+tol)return o;}
+  else if(o.type==='line'){if(o.lock)continue;if(distPoly(w,o.pts)<tol+(o.w||2.5)*2)return o;}
+  else if(o.type==='dim'){if(distSeg(w,o.a,o.b)<tol+8)return o;}
+ }
+ return null;
+}
+function hitHandle(p){if(!sel)return null;for(const h of handles(sel)){const s=w2s(h);if(Math.hypot(p.x-s.x,p.y-s.y)<24)return h;}return null;}
+function snapAng(a){const d=a*180/Math.PI,m=Math.round(d/15)*15;return (Math.abs(d-m)<3?m:Math.round(d))*Math.PI/180;}
+function snapLine(a,w){const dx=w.x-a.x,dy=w.y-a.y,L=Math.hypot(dx,dy);if(L<1)return pt(w);const d=Math.atan2(dy,dx)*180/Math.PI,m=Math.round(d/15)*15;if(Math.abs(d-m)<2.5){const r=m*Math.PI/180;return pt({x:a.x+Math.cos(r)*L,y:a.y+Math.sin(r)*L});}return pt(w);}
+function simplify(p,eps){
+ if(p.length<3)return p; const keep=new Uint8Array(p.length); keep[0]=keep[p.length-1]=1; const st=[[0,p.length-1]];
+ while(st.length){const [a,b]=st.pop();let md=0,mi=-1;for(let i=a+1;i<b;i++){const d=distSeg(p[i],p[a],p[b]);if(d>md){md=d;mi=i;}}if(md>eps){keep[mi]=1;st.push([a,mi],[mi,b]);}}
+ return p.filter((_,i)=>keep[i]);
+}
+function moveObj(o,orig,dx,dy){
+ if(isBox(o)){o.x=Math.round((orig.x+dx)*10)/10;o.y=Math.round((orig.y+dy)*10)/10;}
+ else if(o.type==='line') o.pts=orig.pts.map(q=>pt({x:q.x+dx,y:q.y+dy}));
+ else if(o.type==='dim'){o.a=pt({x:orig.a.x+dx,y:orig.a.y+dy});o.b=pt({x:orig.b.x+dx,y:orig.b.y+dy});}
+}
+
+/* ================= Eingabe (Touch/Maus) ================= */
+const ptrs=new Map(); let gest=null;
+function evPt(e){const r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+cv.addEventListener('pointerdown',e=>{
+ e.preventDefault(); try{cv.setPointerCapture(e.pointerId);}catch(_){}
+ const p=evPt(e); ptrs.set(e.pointerId,p);
+ if(ptrs.size===2){ if(gest&&gest.kind!=='pinch') cancelSingle(); startPinch(); }
+ else if(ptrs.size===1){ startSingle(p); }
+});
+cv.addEventListener('pointermove',e=>{
+ const p=evPt(e);
+ if(tool==='erase'){cursor=s2w(p);if(!ptrs.size)render();}
+ if(!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId,p);
+ if(!gest) return; if(gest.kind==='pinch') movePinch(); else moveSingle(p);
+});
+function ptrUp(e){
+ if(!ptrs.has(e.pointerId)) return; const p=evPt(e); ptrs.delete(e.pointerId);
+ if(!gest) return;
+ if(gest.kind==='pinch'){ if(ptrs.size<2){ endPinch(); gest={kind:'idle'}; } }
+ else if(gest.kind!=='idle'){ endSingle(p); gest=null; }
+ if(ptrs.size===0) gest=null;
+}
+cv.addEventListener('pointerup',ptrUp); cv.addEventListener('pointercancel',ptrUp);
+cv.addEventListener('pointerleave',()=>{if(tool==='erase'&&!ptrs.size){cursor=null;render();}});
+cv.addEventListener('wheel',e=>{e.preventDefault();const p=evPt(e);const f=Math.exp(-e.deltaY*0.0015);const w=s2w(p);view.s=clamp(view.s*f,0.05,8);view.tx=p.x-w.x*view.s;view.ty=p.y-w.y*view.s;render();},{passive:false});
+
+function startSingle(p){
+ const w=s2w(p); gest={kind:'none',p0:p,w0:w,last:w,moved:false};
+ if(tool!=='select'&&sel){sel=null;updateProps();}
+ switch(tool){
+ case 'select':{
+  const h=hitHandle(p);
+  if(h){begin();gest.kind=h.kind;gest.h=h;if(h.kind==='scale'){gest.s0=sel.s||1;gest.d0=Math.max(1,Math.hypot(h.x-sel.x,h.y-sel.y));}return;}
+  const o=hitObj(w);
+  if(o){if(sel!==o){sel=o;updateProps();}begin();gest.kind='move';gest.orig=JSON.parse(JSON.stringify(o));render();return;}
+  if(sel){sel=null;updateProps();}
+  gest.kind='pan';gest.t0={tx:view.tx,ty:view.ty};render();return;}
+ case 'line': gest.kind='line'; temp={type:'line',style:T.style,color:T.color,w:T.w,pts:[pt(w),pt(w)]}; break;
+ case 'free': gest.kind='free'; temp={type:'line',style:T.style,color:T.color,w:T.w,smooth:true,pts:[pt(w)]}; break;
+ case 'dim': gest.kind='dim'; temp={type:'dim',a:pt(w),b:pt(w),value:'',color:T.color}; break;
+ case 'text': gest.kind='text'; break;
+ case 'erase':
+  if(!bgCanvas||!doc.bgm){toast('Kein Hintergrundbild vorhanden');gest.kind='pan';gest.t0={tx:view.tx,ty:view.ty};break;}
+  gest.kind='erase'; pend=null; begin(true); eraseSeg(w,w); break;
+ case 'all': xfStart(); gest.kind='xfmove'; break;
+ case 'bg':
+  if(!doc.bgm){gest.kind='pan';gest.t0={tx:view.tx,ty:view.ty};break;}
+  begin(); gest.kind='bgmove'; gest.c0={x:doc.bgm.cx,y:doc.bgm.cy}; break;
+ }
+ render();
+}
+function moveSingle(p){
+ const w=s2w(p); if(dist(p,gest.p0)>6) gest.moved=true;
+ switch(gest.kind){
+ case 'pan': view.tx=gest.t0.tx+(p.x-gest.p0.x); view.ty=gest.t0.ty+(p.y-gest.p0.y); break;
+ case 'move': if(gest.moved) moveObj(sel,gest.orig,w.x-gest.w0.x,w.y-gest.w0.y); break;
+ case 'rot': sel.rot=snapAng(Math.atan2(w.y-sel.y,w.x-sel.x)); syncRotUI(); break;
+ case 'scale': sel.s=Math.round(clamp(gest.s0*Math.hypot(w.x-sel.x,w.y-sel.y)/gest.d0,0.2,8)*100)/100; syncRotUI(); break;
+ case 'vertex': {const i=gest.h.i,pts=sel.pts;const ref=pts.length===2?pts[1-i]:null;pts[i]=ref?snapLine(ref,w):pt(w);break;}
+ case 'dimA': sel.a=snapLine(sel.b,w); {const v=$('#pVal');if(v&&sel.auto)v.value=String(dimValue(sel)).replace('.',',');} break;
+ case 'dimB': sel.b=snapLine(sel.a,w); {const v=$('#pVal');if(v&&sel.auto)v.value=String(dimValue(sel)).replace('.',',');} break;
+ case 'line': temp.pts[1]=snapLine(temp.pts[0],w); break;
+ case 'free': {const lp=temp.pts[temp.pts.length-1];if(Math.hypot(w.x-lp.x,w.y-lp.y)>2/view.s)temp.pts.push(pt(w));break;}
+ case 'dim': temp.b=snapLine(temp.a,w); break;
+ case 'erase': eraseSeg(gest.last,w); cursor=w; break;
+ case 'bgmove': doc.bgm.cx=gest.c0.x+(w.x-gest.w0.x); doc.bgm.cy=gest.c0.y+(w.y-gest.w0.y); break;
+ case 'xfmove': xfApply(gest.w0,w,1,0); break;
+ }
+ gest.last=w; render();
+}
+function cancelSingle(){
+ if(!gest)return;
+ if(['line','free','dim'].includes(gest.kind)) temp=null;
+ else if(gest.kind==='erase') commit(true);
+ else if(['move','rot','scale','vertex','dimA','dimB','bgmove','xfmove'].includes(gest.kind)){ commit(); xf=null; }
+ gest=null; render();
+}
+function endSingle(p){
+ const g=gest;
+ switch(g.kind){
+ case 'move': case 'rot': case 'scale': case 'vertex': case 'dimA': case 'dimB': case 'bgmove': commit(); if(g.kind!=='bgmove') updateProps(); break;
+ case 'line': {const t=temp;temp=null;if(dist(t.pts[0],t.pts[1])>4)addObj(t);break;}
+ case 'free': {const t=temp;temp=null;if(t.pts.length>1){t.pts=simplify(t.pts,1.2);if(t.pts.length<3)delete t.smooth;addObj(t);}break;}
+ case 'dim': {const t=temp;temp=null;render();if(dist(t.a,t.b)>8){const auto0=doc.meta.scale?String(Math.round(dist(t.a,t.b)/doc.meta.scale*10)/10).replace('.',','):'';
+ ask({title:'Bemaßung',label:'Maß in Metern'+(doc.meta.scale?' – aus der Karte gemessen (unverändert lassen = passt sich automatisch an, eigener Wert z. B. aus Messung vor Ort hat Vorrang)':''),value:auto0,placeholder:'z. B. 12,5',inputmode:'decimal'}).then(v=>{if(v!==null){v=v.trim();t.value=v;t.auto=!!(doc.meta.scale&&v===auto0);addObj(t);}});}break;}
+ case 'text': if(!g.moved){ask({title:'Text einfügen',label:'Text',value:'',placeholder:'z. B. Woldegker Str.'}).then(v=>{if(v&&v.trim())addObj({type:'text',text:v.trim(),x:g.w0.x,y:g.w0.y,rot:0,s:1,size:24,color:T.color});});} break;
+ case 'erase': commit(true); break;
+ case 'xfmove': commit(); xf=null; break;
+ }
+ render();
+}
+function addObj(o){begin();doc.objs.push(o);commit();sel=o;updateProps();render();}
+function startPinch(){
+ const [a,b]=[...ptrs.values()];
+ const g={kind:'pinch',d0:Math.max(1,dist(a,b)),a0:Math.atan2(b.y-a.y,b.x-a.x),m0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+ if(tool==='select'&&sel&&isBox(sel)){g.target='obj';begin();g.o={x:sel.x,y:sel.y,rot:sel.rot||0,s:sel.s||1};}
+ else if(tool==='all'){g.target='xf';xfStart();g.c0=s2w(g.m0);}
+ else if(tool==='bg'&&doc.bgm){g.target='bg';begin();g.o=Object.assign({},doc.bgm);}
+ else {g.target='view';g.v={s:view.s,tx:view.tx,ty:view.ty};}
+ gest=g;
+}
+function movePinch(){
+ const [a,b]=[...ptrs.values()]; if(!b)return;
+ const d=dist(a,b), an=Math.atan2(b.y-a.y,b.x-a.x), m={x:(a.x+b.x)/2,y:(a.y+b.y)/2}, r=d/gest.d0, da=an-gest.a0;
+ if(gest.target==='view'){const v=gest.v;const s=clamp(v.s*r,0.05,8);const wx=(gest.m0.x-v.tx)/v.s,wy=(gest.m0.y-v.ty)/v.s;view.s=s;view.tx=m.x-wx*s;view.ty=m.y-wy*s;}
+ else if(gest.target==='obj'){const o=gest.o;sel.s=Math.round(clamp(o.s*r,0.2,8)*100)/100;sel.rot=snapAng(o.rot+da);sel.x=o.x+(m.x-gest.m0.x)/view.s;sel.y=o.y+(m.y-gest.m0.y)/view.s;syncRotUI();}
+ else if(gest.target==='xf'){xfApply(gest.c0,s2w(m),r,da);}
+ else if(gest.target==='bg'){const o=gest.o,B=doc.bgm;B.w=o.w*r;B.h=o.h*r;B.rot=o.rot+da;B.cx=o.cx+(m.x-gest.m0.x)/view.s;B.cy=o.cy+(m.y-gest.m0.y)/view.s;syncBgUI();}
+ render();
+}
+function endPinch(){if(gest.target!=='view')commit();if(gest.target==='xf')xf=null;}
+
+/* ---------- Ausschnitt: ganze Skizze verschieben / zoomen / drehen ---------- */
+let xf=null;
+function xfStart(){begin();xf={objs:JSON.parse(JSON.stringify(doc.objs)),bgm:doc.bgm?{...doc.bgm}:null,scale:doc.meta.scale||0,north:doc.meta.northRot};}
+function xfApply(c0,c1,r,da){
+ if(!xf)return; if(Math.abs(da)<3*Math.PI/180)da=0;
+ const cs=Math.cos(da)*r, sn=Math.sin(da)*r;
+ const M=p=>({x:Math.round((c1.x+(p.x-c0.x)*cs-(p.y-c0.y)*sn)*10)/10,y:Math.round((c1.y+(p.x-c0.x)*sn+(p.y-c0.y)*cs)*10)/10});
+ doc.objs.forEach((o,i)=>{const q0=xf.objs[i];if(!q0)return;
+  if(o.type==='road'){o.pts=q0.pts.map(M);o.w=q0.w*r;o.cw=q0.cw*r;o.marks=q0.marks.map(k=>({...k,w:k.w*r,pts:k.pts.map(M)}));o.decos=q0.decos.map(d=>{const q=M(d);return {...d,x:q.x,y:q.y,ang:d.ang+da,len:d.len*r,wid:d.wid*r,sw:d.sw?d.sw*r:d.sw};});}
+  else if(o.type==='line'){o.pts=q0.pts.map(M);if(o.style==='surface')o.w=q0.w*r;}
+  else if(o.type==='dim'){o.a=M(q0.a);o.b=M(q0.b);}
+  else{const q=M(q0);o.x=q.x;o.y=q.y;let a=normAng((q0.rot||0)+da);
+   if(o.type==='text'){if(a>Math.PI/2)a-=Math.PI;if(a<-Math.PI/2)a+=Math.PI;}
+   o.rot=a; if(o.type==='veh')o.s=Math.round(clamp((q0.s||1)*r,0.1,20)*100)/100;}});
+ if(xf.scale)doc.meta.scale=xf.scale*r;
+ if(typeof xf.north==='number')doc.meta.northRot=normAng(xf.north+da);
+ if(xf.bgm&&doc.bgm){const q=M({x:xf.bgm.cx,y:xf.bgm.cy});Object.assign(doc.bgm,{cx:q.x,cy:q.y,w:xf.bgm.w*r,h:xf.bgm.h*r,rot:(xf.bgm.rot||0)+da});}
+}
+function xfStep(r,da){xfStart();const c={x:WW/2,y:WH/2};xfApply(c,c,r,da);xf=null;commit();render();}
+
+/* ---------- Radierer (Hintergrund) ---------- */
+function worldToBg(p){const b=doc.bgm,dx=p.x-b.cx,dy=p.y-b.cy,c=Math.cos(-(b.rot||0)),s=Math.sin(-(b.rot||0));const lx=dx*c-dy*s,ly=dx*s+dy*c;return {x:(lx/b.w+0.5)*bgCanvas.width,y:(ly/b.h+0.5)*bgCanvas.height};}
+function eraseSeg(a,b){
+ const pa=worldToBg(a),pb=worldToBg(b),r=T.eraseR/doc.bgm.w*bgCanvas.width; const c=bgCanvas.getContext('2d');
+ c.save();c.strokeStyle='#fff';c.fillStyle='#fff';c.lineCap='round';c.lineWidth=r*2;c.beginPath();c.moveTo(pa.x,pa.y);c.lineTo(pb.x,pb.y);c.stroke();c.beginPath();c.arc(pb.x,pb.y,r,0,7);c.fill();c.restore();
+}
+
+/* ================= Werkzeugleiste ================= */
+const IC={
+ select:'<path d="M5 3l13 8-6 1.5L9 19z"/>',
+ veh:'<rect x="2" y="7" width="20" height="10" rx="3"/><path d="M14 8.5l3 0v7l-3 0z"/><path d="M5 9.5v5"/>',
+ sym:'<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+ line:'<path d="M4 20L20 4"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="4" r="1.5"/>',
+ free:'<path d="M3 17c3-6 5 2 8-3s4-8 7-6 2 7 3 7"/>',
+ dim:'<path d="M3 8v8M21 8v8M3 12h18M6 9.5L3 12l3 2.5M18 9.5l3 2.5-3 2.5"/>',
+ text:'<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
+ erase:'<path d="M16 3l5 5-11 11H5l-2-2z"/><path d="M10 9l5 5M9 21h12"/>',
+ all:'<path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/>',
+ bg:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+ undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/>',
+ redo:'<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 000 10h3"/>',
+ fit:'<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+};
+const TOOLS=[['select','Auswahl'],['all','Ausschnitt'],['veh','Fahrzeug'],['sym','Symbol'],['line','Linie/Spur'],['free','Freihand'],['dim','Maß'],['text','Text'],['erase','Radierer'],['bg','Hintergr.'],['|'],['undo','Zurück'],['redo','Vor'],['fit','Einpassen']];
+const HINTS={select:'Objekt antippen zum Bearbeiten · ziehen verschiebt · blauer Punkt dreht · zwei Finger: zoomen bzw. Objekt drehen',line:'Gerade ziehen (rastet in 15°-Schritten ein) · Stil unten wählen',free:'Frei zeichnen, z. B. Spuren oder Fahrbahnränder',dim:'Von Punkt A nach B ziehen, dann Maß eingeben',text:'Auf die Skizze tippen, um Text einzufügen',erase:'Über das Hintergrundbild wischen, um störende Linien zu entfernen',bg:'Hintergrund ziehen · zwei Finger: zoomen und drehen',all:'Ganze Skizze: ziehen = verschieben · zwei Finger = vergrößern/drehen'};
+function buildTools(){
+ $('#tools').innerHTML=TOOLS.map(([k,n])=>k==='|'?'<div class="sep"></div>':`<button data-t="${k}"><svg viewBox="0 0 24 24">${IC[k]}</svg>${n}</button>`).join('');
+ $('#tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const t=b.dataset.t;
+  if(t==='undo')return undo(); if(t==='redo')return redo(); if(t==='fit')return fitView();
+  if(t==='veh')return openVehicleDialog(); if(t==='sym')return openSymbolDialog();
+  setTool(t);});
+}
+function setTool(t){
+ tool=t; temp=null; cursor=null;
+ if(t!=='select'&&sel) sel=null;
+ if((t==='bg'||t==='erase')&&sel) sel=null;
+ document.querySelectorAll('#tools button').forEach(b=>b.classList.toggle('active',b.dataset.t===t));
+ if(t==='bg'&&!doc.bgm) toast('Noch kein Hintergrundbild – über „Karte“ ein Bild laden');
+ hint(HINTS[t]||''); updateProps(); render();
+}
+let hintT=0; function hint(t){const h=$('#hint');h.textContent=t;h.style.opacity=t?1:0;clearTimeout(hintT);hintT=setTimeout(()=>h.style.opacity=0,3500);}
+
+/* ================= Eigenschaften-Leiste ================= */
+const deg=r=>{let d=Math.round((r||0)*180/Math.PI)%360;if(d>180)d-=360;if(d<=-180)d+=360;return d;};
+function optsStyle(cur){return Object.entries(LST).map(([k,v])=>`<option value="${k}" ${k===cur?'selected':''}>${v.name}</option>`).join('');}
+function optsColor(cur){return Object.entries(LCOLORS).map(([k,v])=>`<option value="${k}" ${k===cur?'selected':''}>${v}</option>`).join('');}
+function updateProps(){
+ const P=$('#props'); let h='';
+ const o=sel&&doc.objs.includes(sel)?sel:null; if(!o) sel=null;
+ if(o){
+  if(o.type==='veh'){const p=part(o.pid);
+   h+=`<label>Beteiligter <select id="pPart">${doc.parts.map(q=>`<option value="${q.id}" ${q.id===o.pid?'selected':''}>${pno(q)} – ${esc(q.desc||kindName(q))}</option>`).join('')}</select></label>`;
+   h+=`<input id="pDesc" placeholder="Beschreibung, z. B. PKW VW Golf, NB-AB 123" value="${esc(p.desc)}" style="flex:1;min-width:190px">`;
+   if(doc.parts.indexOf(p)!==0) h+=`<button id="pCause">Als 01 (Verursacher)</button>`;
+  }
+  if(o.type==='text'){h+=`<input id="pText" value="${esc(o.text)}" style="flex:1;min-width:160px"><label>Größe <input type="range" id="pTsize" min="12" max="80" value="${o.size||24}"></label><label><input type="checkbox" id="pBold" ${o.bold?'checked':''}>fett</label><label>Farbe <select id="pColor">${optsColor(o.color||'#111111')}</select></label>`;}
+  if(isBox(o)){
+   h+=`<label>Drehung <input type="range" id="pRot" min="-180" max="180" value="${deg(o.rot)}"><b id="pRotV" style="min-width:42px;color:#fff">${deg(o.rot)}°</b></label>`;
+   h+=`<button data-r="-15">⟲15°</button><button data-r="-1">−1°</button><button data-r="1">+1°</button><button data-r="15">⟳15°</button><button data-r="180">180°</button>`;
+   h+=`<label>Größe <input type="range" id="pScale" min="20" max="400" value="${Math.round((o.s||1)*100)}"><b id="pScaleV" style="min-width:42px;color:#fff">${Math.round((o.s||1)*100)}%</b></label>`;
+  }
+  if(o.type==='line'){h+=`<label>Stil <select id="pStyle">${optsStyle(o.style)}</select></label><label>Farbe <select id="pColor">${optsColor(o.color||'#111111')}</select></label><label>Stärke <input type="range" id="pW" min="1" max="10" step="0.5" value="${o.w||2.5}"></label><button id="pRev">Richtung ⇄</button>`;}
+  if(o.type==='dim'){h+=`<label>Maß <input id="pVal" value="${esc(String(dimValue(o)||'').replace('.',','))}" inputmode="decimal" style="width:90px"> m</label>${doc.meta.scale?`<label><input type="checkbox" id="pAuto" ${o.auto?'checked':''}>aus Karte messen</label>`:''}<label>Farbe <select id="pColor">${optsColor(o.color||'#111111')}</select></label>`;}
+  h+=`<button id="pDup">Duplizieren</button><button id="pFront">Nach vorn</button><button id="pBack">Nach hinten</button><button id="pDel" class="danger">Löschen</button>`;
+ } else if(tool==='line'||tool==='free'){
+  h+=`<label>Stil <select id="tStyle">${optsStyle(T.style)}</select></label><label>Farbe <select id="tColor">${optsColor(T.color)}</select></label><label>Stärke <input type="range" id="tW" min="1" max="10" step="0.5" value="${T.w}"></label>`;
+ } else if(tool==='dim'||tool==='text'){
+  h+=`<label>Farbe <select id="tColor">${optsColor(T.color)}</select></label><span class="muted">${tool==='dim'?'Alle Maße in Metern':'Tippen zum Platzieren'}</span>`;
+ } else if(tool==='all'){
+  h+=`<span class="muted">Ganze Skizze anpassen:</span><button data-x="z-">Verkleinern</button><button data-x="z+">Vergrößern</button><button data-x="r-">⟲ 5°</button><button data-x="r+">⟳ 5°</button>`;
+  if(doc.bgm)h+=`<label><input type="checkbox" id="bVis" ${doc.bgm.vis!==false?'checked':''}>Hintergrund</label>`;
+  h+=`<button id="xDone" class="primary">Fertig</button>`;
+ } else if(tool==='erase'){
+  h+=`<label>Radierer-Größe <input type="range" id="tEr" min="4" max="80" value="${T.eraseR}"></label><span class="muted">Wirkt nur auf das Hintergrundbild</span>`;
+ } else if(tool==='bg'){
+  if(doc.bgm){const b=doc.bgm;
+   h+=`<label><input type="checkbox" id="bVis" ${b.vis!==false?'checked':''}>anzeigen</label><label>Deckkraft <input type="range" id="bOp" min="10" max="100" value="${Math.round((b.op==null?1:b.op)*100)}"></label><label>Drehung <input type="range" id="bRot" min="-180" max="180" value="${deg(b.rot)}"><b id="bRotV" style="color:#fff">${deg(b.rot)}°</b></label><button id="bFit">Einpassen</button><button id="bNew">Neues Bild</button><button id="bDel" class="danger">Entfernen</button>`;
+  } else h+=`<button id="bNew" class="primary">Kartenausschnitt laden</button>`;
+ }
+ P.innerHTML=h; P.hidden=!h;
+ wireProps(o);
+}
+function syncRotUI(){const r=$('#pRot');if(r&&sel){r.value=deg(sel.rot);$('#pRotV').textContent=deg(sel.rot)+'°';}const s=$('#pScale');if(s&&sel){s.value=Math.round((sel.s||1)*100);$('#pScaleV').textContent=Math.round((sel.s||1)*100)+'%';}}
+function syncBgUI(){const r=$('#bRot');if(r&&doc.bgm){r.value=deg(doc.bgm.rot);$('#bRotV').textContent=deg(doc.bgm.rot)+'°';}}
+function live(id,fn,withBg){const el=$('#'+id);if(!el)return;el.addEventListener('input',()=>{begin(withBg);fn(el);render();});el.addEventListener('change',()=>{fn(el);commit();render();});}
+function click(id,fn){const el=$('#'+id);if(el)el.addEventListener('click',fn);}
+function wireProps(o){
+ if(o){
+  live('pPart',el=>{o.pid=el.value;});
+  const pd=$('#pDesc'); if(pd){pd.addEventListener('input',()=>{begin();part(o.pid).desc=pd.value;render();});pd.addEventListener('change',()=>{commit();updateProps();});}
+  click('pCause',()=>{edit(()=>{const p=part(o.pid);doc.parts.splice(doc.parts.indexOf(p),1);doc.parts.unshift(p);});updateProps();toast('Jetzt 01 = Unfallverursacher');});
+  live('pText',el=>{o.text=el.value;}); live('pTsize',el=>{o.size=+el.value;}); live('pBold',el=>{o.bold=el.checked;}); live('pColor',el=>{o.color=el.value;});
+  live('pRot',el=>{o.rot=(+el.value)*Math.PI/180;$('#pRotV').textContent=el.value+'°';});
+  live('pScale',el=>{o.s=(+el.value)/100;$('#pScaleV').textContent=el.value+'%';});
+  document.querySelectorAll('#props [data-r]').forEach(b=>b.addEventListener('click',()=>{edit(()=>{o.rot=normAng((o.rot||0)+(+b.dataset.r)*Math.PI/180);});syncRotUI();}));
+  live('pStyle',el=>{o.style=el.value;}); live('pW',el=>{o.w=+el.value;}); live('pVal',el=>{o.value=el.value;o.auto=false;const a=$('#pAuto');if(a)a.checked=false;}); live('pAuto',el=>{o.auto=el.checked;if(!el.checked)o.value=String(dimValue({...o,auto:true})).replace('.',',');const v=$('#pVal');if(v)v.value=String(dimValue(o)||'').replace('.',',');});
+  click('pRev',()=>edit(()=>{o.pts.reverse();}));
+  click('pDup',()=>{const c=JSON.parse(JSON.stringify(o));const d=30;moveObj(c,JSON.parse(JSON.stringify(o)),d,d);addObj(c);toast(o.type==='veh'?'Weitere Position desselben Beteiligten':'Dupliziert');});
+  click('pFront',()=>edit(()=>{doc.objs.splice(doc.objs.indexOf(o),1);doc.objs.push(o);}));
+  click('pBack',()=>edit(()=>{doc.objs.splice(doc.objs.indexOf(o),1);doc.objs.unshift(o);}));
+  click('pDel',()=>{edit(()=>{doc.objs.splice(doc.objs.indexOf(o),1);});sel=null;cleanupParts();updateProps();});
+ }
+ live('tStyle',el=>{T.style=el.value;}); live('tColor',el=>{T.color=el.value;}); live('tW',el=>{T.w=+el.value;}); live('tEr',el=>{T.eraseR=+el.value;cursor=null;});
+ live('bVis',el=>{doc.bgm.vis=el.checked;}); live('bOp',el=>{doc.bgm.op=(+el.value)/100;}); live('bRot',el=>{doc.bgm.rot=(+el.value)*Math.PI/180;$('#bRotV').textContent=el.value+'°';});
+ document.querySelectorAll('#props [data-x]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.x;xfStep(k==='z+'?1.15:k==='z-'?1/1.15:1,k==='r+'?5*Math.PI/180:k==='r-'?-5*Math.PI/180:0);}));
+ click('xDone',()=>setTool('select'));
+ click('bFit',()=>edit(()=>{fitBg();}));
+ click('bNew',()=>pickImage());
+ click('bDel',async()=>{if(await confirmBox('Hintergrundbild entfernen?')){begin(true);bgCanvas=null;doc.bgm=null;commit(true);updateProps();render();}});
+}
+function cleanupParts(){ /* Beteiligte ohne Skizzen-Objekt bleiben erhalten (Legende) */ }
+
+/* ================= Dialoge ================= */
+let modalStack=[];
+function modal(html,cls){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="sheet ${cls||''}">${html}</div>`;document.body.appendChild(m);modalStack.push(m);m.addEventListener('pointerdown',e=>{if(e.target===m)closeModal(m);});return m;}
+function closeModal(m){m=m||modalStack[modalStack.length-1];if(!m)return;m.remove();modalStack=modalStack.filter(x=>x!==m);if(m._onclose)m._onclose();}
+function ask(o){return new Promise(res=>{const m=modal(`<h3>${esc(o.title)}</h3><div class="form"><label>${esc(o.label||'')}<input id="aIn" value="${esc(o.value)}" placeholder="${esc(o.placeholder||'')}" ${o.inputmode?`inputmode="${o.inputmode}"`:''}></label></div><div class="btnrow"><button id="aNo">Abbrechen</button><button id="aOk" class="primary">OK</button></div>`);
+ let done=false;const fin=v=>{if(done)return;done=true;closeModal(m);res(v);};m._onclose=()=>{if(!done){done=true;res(null);}};
+ const i=$('#aIn',m);setTimeout(()=>i.focus(),60);i.addEventListener('keydown',e=>{if(e.key==='Enter')fin(i.value);});$('#aOk',m).onclick=()=>fin(i.value);$('#aNo',m).onclick=()=>fin(null);});}
+function confirmBox(t,ok){return new Promise(res=>{const m=modal(`<p style="margin:4px 0 0">${esc(t)}</p><div class="btnrow"><button id="cNo">Abbrechen</button><button id="cOk" class="danger">${esc(ok||'Ja')}</button></div>`);let done=false;m._onclose=()=>{if(!done)res(false);};$('#cOk',m).onclick=()=>{done=true;closeModal(m);res(true);};$('#cNo',m).onclick=()=>{done=true;closeModal(m);res(false);};});}
+let toastT=0;function toast(t){const e=$('#toast');e.textContent=t;e.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>e.style.opacity=0,2600);}
+function busy(on,t,onCancel){$('#busy').style.display=on?'flex':'none';if(t)$('#busyText').textContent=t;const b=$('#busyCancel');b.hidden=!(on&&onCancel);b.onclick=onCancel||null;}
+window.onBack=function(){if(modalStack.length){closeModal();return true;}if(sel){sel=null;updateProps();render();return true;}if(tool!=='select'){setTool('select');return true;}return false;};
+window.onAppPause=function(){persist();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)persist();});
+
+function iconCanvas(drawFn,w,h){const c=document.createElement('canvas');const d=window.devicePixelRatio||1;c.width=w*d;c.height=h*d;c.style.width=w+'px';c.style.height=h+'px';const x=c.getContext('2d');x.scale(d,d);drawFn(x,w,h);return c;}
+function vehIcon(kind,col,w,h){return iconCanvas((x)=>{const v=VEH[kind];const sc=Math.min(w*0.9/v.L,h*0.85/v.B,1.2);x.translate(w/2,h/2);x.scale(sc,sc);drawVehShape(x,kind,col);},w,h);}
+function symIcon(k,w,h){return iconCanvas((x)=>{const s=SYM[k];const sc=Math.min(w*0.8/s.w,h*0.8/s.h,1.4);x.translate(w/2,h/2);x.scale(sc,sc);s.draw(x);},w,h);}
+
+/* ---------- Fahrzeug / Beteiligte ---------- */
+function viewCenter(){return pt(s2w({x:CW/2,y:CH/2}));}
+const REAL_L={pkw:4.6,transporter:5.6,lkw:12,bus:12,tram:30,krad:2.2,roller:1.9,rad:1.8,escooter:1.2,fuss:0.5};
+function placeVehicle(pid){const c=viewCenter();const p=part(pid);let s=1;if(doc.meta.scale&&p){const v=VEH[p.kind];s=Math.round(clamp(REAL_L[p.kind]*doc.meta.scale/v.L,p.kind==='fuss'?0.6:0.3,4)*100)/100;}
+ const o={type:'veh',pid,x:clamp(c.x,40,WW-40),y:clamp(c.y,40,WH-40),rot:0,s};setTool('select');addObj(o);hint('Fahrzeug ziehen · blauen Punkt ziehen zum Drehen');}
+function addParticipant(kind,asCause){
+ const used=doc.parts.map(p=>p.color);const color=PCOLORS.find(c=>!used.includes(c))||PCOLORS[doc.parts.length%PCOLORS.length];
+ const p={id:'p'+uid(),kind,desc:'',color};
+ begin(); if(asCause) doc.parts.unshift(p); else doc.parts.push(p); commit(); return p;
+}
+function openVehicleDialog(){
+ const m=modal(`<h3>Fahrzeug / Beteiligten einfügen</h3>
+  <p class="muted">Neuer Beteiligter bekommt die nächste Nummer. Der erste Beteiligte (01) ist immer der Unfallverursacher.</p>
+  <label style="display:flex;gap:8px;align-items:center;margin:6px 0 10px"><input type="checkbox" id="vCause" ${doc.parts.length?'':'checked'}> als Unfallverursacher (01) anlegen</label>
+  <div class="grid" id="vGrid"></div>
+  ${doc.parts.length?`<h3 style="margin-top:16px">Weitere Position eines Beteiligten</h3><p class="muted">z. B. Kollisions- und Endstellung</p><div class="grid" id="vParts"></div>`:''}
+  <div class="btnrow"><button id="vManage">Beteiligte verwalten</button><button id="vClose">Schließen</button></div>`);
+ const g=$('#vGrid',m);
+ Object.entries(VEH).forEach(([k,v])=>{const b=document.createElement('button');b.className='tile';b.appendChild(vehIcon(k,PCOLORS[doc.parts.length%PCOLORS.length],80,44));b.appendChild(document.createTextNode(v.name));b.onclick=()=>{const p=addParticipant(k,$('#vCause',m).checked);closeModal(m);placeVehicle(p.id);setTimeout(()=>{const i=$('#pDesc');if(i)i.focus();},150);};g.appendChild(b);});
+ const gp=$('#vParts',m); if(gp) doc.parts.forEach(p=>{const b=document.createElement('button');b.className='tile';b.appendChild(vehIcon(p.kind,p.color,80,44));b.appendChild(document.createTextNode(pno(p)+' – '+(p.desc||kindName(p))));b.onclick=()=>{closeModal(m);placeVehicle(p.id);};gp.appendChild(b);});
+ $('#vClose',m).onclick=()=>closeModal(m); $('#vManage',m).onclick=()=>{closeModal(m);openParticipants();};
+}
+function openParticipants(){
+ const m=modal(`<h3>Beteiligte</h3><p class="muted">01 ist immer der Unfallverursacher, alle weiteren folgen als 02, 03 … Reihenfolge mit ↑ / ↓ ändern.</p><div id="pList"></div><div class="btnrow"><button id="pAdd">+ Beteiligter</button><button id="pClose" class="primary">Fertig</button></div>`);
+ const L=$('#pList',m);
+ function draw(){
+  L.innerHTML=''; if(!doc.parts.length){L.innerHTML='<p class="muted">Noch keine Beteiligten.</p>';}
+  doc.parts.forEach((p,i)=>{
+   const d=document.createElement('div');d.className='pcard';
+   d.innerHTML=`<div style="display:grid;justify-items:center;gap:4px"><div class="no">${pno(p)}</div>${i===0?'<span class="tag">Verursacher</span>':''}</div>
+   <div style="display:grid;gap:6px">
+    <div class="row"><select class="kind">${Object.entries(VEH).map(([k,v])=>`<option value="${k}" ${k===p.kind?'selected':''}>${v.name}</option>`).join('')}</select><span class="ic"></span></div>
+    <input class="desc" placeholder="z. B. PKW VW Passat, NB-JA 755" value="${esc(p.desc)}">
+    <div class="row">${PCOLORS.map(c=>`<button class="sw ${c===p.color?'on':''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div>
+    <div class="row"><button class="put">Auf Skizze setzen</button><button class="up" ${i===0?'disabled':''}>↑</button><button class="dn" ${i===doc.parts.length-1?'disabled':''}>↓</button><button class="del danger">Löschen</button></div>
+   </div>`;
+   $('.ic',d).appendChild(vehIcon(p.kind,p.color,70,36));
+   $('.kind',d).onchange=e=>{edit(()=>{p.kind=e.target.value;});draw();};
+   $('.desc',d).onchange=e=>{edit(()=>{p.desc=e.target.value;});};
+   d.querySelectorAll('.sw').forEach(b=>b.onclick=()=>{edit(()=>{p.color=b.dataset.c;});draw();});
+   $('.put',d).onclick=()=>{closeModal(m);placeVehicle(p.id);};
+   $('.up',d).onclick=()=>{edit(()=>{doc.parts.splice(i,1);doc.parts.splice(i-1,0,p);});draw();};
+   $('.dn',d).onclick=()=>{edit(()=>{doc.parts.splice(i,1);doc.parts.splice(i+1,0,p);});draw();};
+   $('.del',d).onclick=async()=>{if(await confirmBox(`Beteiligten ${pno(p)} und alle zugehörigen Fahrzeuge löschen?`,'Löschen')){edit(()=>{doc.parts.splice(doc.parts.indexOf(p),1);doc.objs=doc.objs.filter(o=>!(o.type==='veh'&&o.pid===p.id));});sel=null;draw();}};
+   L.appendChild(d);
+  });
+ }
+ draw();
+ $('#pAdd',m).onclick=()=>{closeModal(m);openVehicleDialog();};
+ $('#pClose',m).onclick=()=>closeModal(m);
+ m._onclose=()=>{updateProps();render();};
+}
+/* ---------- Symbole ---------- */
+function openSymbolDialog(){
+ const m=modal(`<h3>Symbol einfügen</h3><div class="grid" id="sGrid"></div><div class="btnrow"><button id="sClose">Schließen</button></div>`);
+ const g=$('#sGrid',m);
+ Object.entries(SYM).forEach(([k,s])=>{const b=document.createElement('button');b.className='tile';b.appendChild(symIcon(k,80,44));b.appendChild(document.createTextNode(s.name));b.onclick=()=>{closeModal(m);const c=viewCenter();setTool('select');addObj({type:'sym',kind:k,x:c.x,y:c.y,rot:0,s:1});};g.appendChild(b);});
+ $('#sClose',m).onclick=()=>closeModal(m);
+}
+/* ---------- Kopfdaten ---------- */
+function fmtDate(v){if(!v)return '';const m=String(v).match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);if(!m)return v;return `${m[3]}.${m[2]}.${m[1]}`+(m[4]?` ${m[4]}:${m[5]}`:'');}
+function openData(isNew){
+ const M=doc.meta;
+ const m=modal(`<h3>${isNew?'Neue Unfallskizze':'Unfalldaten'}</h3><div class="form">
+  <label>Dienststelle<input id="dDst" value="${esc(M.dst)}" placeholder="z. B. PHR Neubrandenburg"></label>
+  <label>Unfallort<input id="dOrt" value="${esc(M.ort)}" placeholder="z. B. Woldegker Str. / LZA"></label>
+  <label>Unfallzeit<input id="dZeit" type="datetime-local" value="${esc(M.zeit)}"></label>
+  <label>Vorgangsnummer<input id="dVg" value="${esc(M.vg)}" placeholder="z. B. 500011/000998/10/20"></label>
+  <label>Gefertigt von (Sachbearbeiter/in)<input id="dVon" value="${esc(M.von)}" placeholder="z. B. PK Mustermann"></label>
+  <label>Gefertigt am<input id="dAm" type="date" value="${esc(M.am)}"></label>
+ </div><p class="muted">Dienststelle und Sachbearbeiter werden für neue Skizzen vorgemerkt.</p>
+ <div class="btnrow"><button id="dNo">${isNew?'Später':'Abbrechen'}</button><button id="dOk" class="primary">Übernehmen</button></div>`);
+ $('#dNo',m).onclick=()=>closeModal(m);
+ $('#dOk',m).onclick=()=>{edit(()=>{doc.meta={dst:$('#dDst',m).value.trim(),ort:$('#dOrt',m).value.trim(),zeit:$('#dZeit',m).value,vg:$('#dVg',m).value.trim(),von:$('#dVon',m).value.trim(),am:$('#dAm',m).value};});
+  if(doc.meta.dst)S.dst=doc.meta.dst; if(doc.meta.von)S.von=doc.meta.von; saveSettings(); closeModal(m); updateTitle();
+  if(isNew&&!doc.bgm) setTimeout(()=>offerImage(),200);};
+}
+function openSourceChooser(isNew){const m=modal(`<h3>${isNew?'Grundlage der Skizze':'Kartengrundlage'}</h3><div class="menu">
+ <button data-s="osm">🗺️ <b>Ort auf Karte wählen</b> – echte Straßendaten (OpenStreetMap): Fahrstreifen, Abbiegepfeile, Ampeln, Überwege <span class="muted">· empfohlen</span></button>
+ <button data-s="shot">📷 Screenshot laden – Ort per KI erkennen oder Bild umwandeln</button>
+ <button data-s="tpl">🛣️ Straßenvorlage (gerade, Kreuzung, Kreisel …)</button>
+ ${isNew?'<button data-s="none">⬜ Leere Skizze</button>':''}</div><div class="btnrow"><button id="sNo">Abbrechen</button></div>`);
+ m.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{closeModal(m);const k=b.dataset.s;if(k==='osm')openMapPicker({});else if(k==='shot')pickImage();else if(k==='tpl')openTemplates();});
+ $('#sNo',m).onclick=()=>closeModal(m);}
+function offerImage(){openSourceChooser(true);}
+
+/* ================= Bild → Skizze ================= */
+function pickImage(){const f=$('#fImg');f.value='';f.click();}
+$('#fImg').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;busy(true,'Bild wird geladen …');try{const url=URL.createObjectURL(file);const im=await loadImage(url);busy(false);openConvert(im);setTimeout(()=>URL.revokeObjectURL(url),60000);}catch(err){busy(false);toast('Bild konnte nicht geladen werden');}});
+function boxBlur(a,w,h,r){const t=new Float32Array(a.length);for(let pass=0;pass<2;pass++){
+ for(let y=0;y<h;y++){let s=0;const o=y*w;for(let x=-r;x<=r;x++)s+=a[o+clamp(x,0,w-1)];for(let x=0;x<w;x++){t[o+x]=s/(2*r+1);s+=a[o+Math.min(w-1,x+r+1)]-a[o+Math.max(0,x-r)];}}
+ for(let x=0;x<w;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[clamp(y,0,h-1)*w+x];for(let y=0;y<h;y++){a[y*w+x]=s/(2*r+1);s+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x];}}}}
+function sketchify(src,maxDim,o){
+ const sw=src.naturalWidth||src.width, sh=src.naturalHeight||src.height;
+ const sc=Math.min(1,maxDim/Math.max(sw,sh)); const w=Math.max(2,Math.round(sw*sc)), h=Math.max(2,Math.round(sh*sc));
+ const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d',{willReadFrequently:true});
+ x.fillStyle='#fff'; x.fillRect(0,0,w,h); x.drawImage(src,0,0,w,h);
+ const id=x.getImageData(0,0,w,h), d=id.data, n=w*h;
+ if(o.mode==='faded'||o.mode==='color'){
+  for(let i=0;i<d.length;i+=4){const g=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+   if(o.mode==='faded'){const v=255-(255-g)*(0.25+o.sens/200);d[i]=d[i+1]=d[i+2]=v;}
+   else{const f=0.3+o.sens/200;d[i]=255-(255-d[i])*f;d[i+1]=255-(255-d[i+1])*f;d[i+2]=255-(255-d[i+2])*f;}}
+  x.putImageData(id,0,0); return c;
+ }
+ const R=new Float32Array(n),G=new Float32Array(n),B=new Float32Array(n);
+ for(let i=0,j=0;j<n;i+=4,j++){R[j]=d[i];G[j]=d[i+1];B[j]=d[i+2];}
+ const rad=Math.round(o.smooth*Math.max(0.5,w/1600)); if(rad>0){boxBlur(R,w,h,rad);boxBlur(G,w,h,rad);boxBlur(B,w,h,rad);}
+ let mask=new Uint8Array(n);
+ if(o.mode==='thr'){const T=40+o.sens*1.9;for(let j=0;j<n;j++){const g=0.299*R[j]+0.587*G[j]+0.114*B[j];mask[j]=g<T?1:0;}}
+ else{
+  const mag=new Float32Array(n), dir=new Uint8Array(n);
+  for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const i=y*w+xx;let best=0,bx=0,by=0;
+   for(const A of [R,G,B]){const gx=(A[i-w+1]+2*A[i+1]+A[i+w+1])-(A[i-w-1]+2*A[i-1]+A[i+w-1]);const gy=(A[i+w-1]+2*A[i+w]+A[i+w+1])-(A[i-w-1]+2*A[i-w]+A[i-w+1]);const m2=gx*gx+gy*gy;if(m2>best){best=m2;bx=gx;by=gy;}}
+   mag[i]=Math.sqrt(best); const ax=Math.abs(bx),ay=Math.abs(by);
+   dir[i]= ay<=ax*0.4142?0 : ax<=ay*0.4142?2 : (bx*by>0?1:3);}
+  const nm=new Float32Array(n);
+  for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const i=y*w+xx,m=mag[i];if(!m)continue;let a,b;
+   switch(dir[i]){case 0:a=mag[i-1];b=mag[i+1];break;case 2:a=mag[i-w];b=mag[i+w];break;case 1:a=mag[i-w-1];b=mag[i+w+1];break;default:a=mag[i-w+1];b=mag[i+w-1];}
+   if(m>=a&&m>=b)nm[i]=m;}
+  const hi=10+(100-o.sens)*2.6, lo=hi*0.45; const st=[];
+  for(let i=0;i<n;i++)if(nm[i]>=hi&&!mask[i]){mask[i]=1;st.push(i);while(st.length){const k=st.pop();const ky=(k/w)|0,kx=k-ky*w;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const yy=ky+dy,xq=kx+dx;if(yy<0||yy>=h||xq<0||xq>=w)continue;const q=yy*w+xq;if(!mask[q]&&nm[q]>=lo){mask[q]=1;st.push(q);}}}}
+ }
+ // kleine Störungen (Schrift, Symbole) entfernen
+ const minSize=Math.round(o.noise*(w*h)/(1600*900));
+ if(minSize>1){const lab=new Int32Array(n);let cur=0;const st=[],comp=[];
+  for(let i=0;i<n;i++){if(!mask[i]||lab[i])continue;cur++;comp.length=0;lab[i]=cur;st.push(i);
+   while(st.length){const k=st.pop();comp.push(k);const ky=(k/w)|0,kx=k-ky*w;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const yy=ky+dy,xq=kx+dx;if(yy<0||yy>=h||xq<0||xq>=w)continue;const q=yy*w+xq;if(mask[q]&&!lab[q]){lab[q]=cur;st.push(q);}}}
+   if(comp.length<minSize)for(const k of comp)mask[k]=0;}}
+ // Linienstärke
+ for(let t=1;t<o.thick;t++){const m2=new Uint8Array(mask);for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const i=y*w+xx;if(mask[i])continue;if(mask[i-1]||mask[i+1]||mask[i-w]||mask[i+w])m2[i]=1;}mask=m2;}
+ for(let j=0,i=0;j<n;j++,i+=4){const v=mask[j]?25:255;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255;}
+ x.putImageData(id,0,0); return c;
+}
+const CPRESET={map:{sens:72,smooth:1,noise:60,thick:2},photo:{sens:45,smooth:2,noise:120,thick:2},thr:{sens:50,smooth:0,noise:20,thick:1},faded:{sens:40,smooth:0,noise:0,thick:1},color:{sens:50,smooth:0,noise:0,thick:1}};
+function openConvert(im){
+ const m=modal(`<h3>Kartenausschnitt in Skizze umwandeln</h3>
+  <div class="aibox" style="background:#1f4030"><button id="cOsm" class="primary">🗺️ Ort per KI erkennen → Skizze aus echten Kartendaten</button>
+   <span class="muted">Empfohlen für Kreuzungen: Die KI liest Straßennamen aus dem Bild, die Skizze entsteht exakt aus OpenStreetMap (Fahrstreifen, Abbiegepfeile, Ampeln).</span></div>
+  <div class="aibox"><button id="cAi">✨ Nur aus dem Bild zeichnen (KI-Schätzung)</button>
+   <input id="cAiNote" placeholder="Optional: Hinweis für die KI, z. B. „Brücke über Bahngleise, Richtung Stettin“">
+   <span class="muted">Die KI (Gemini oder Claude) erkennt Fahrbahnen, Markierungen, Schutzplanken, Brücken, Wege, Leitpfosten und Fahrtrichtungen und zeichnet sie als bearbeitbare Linien.</span></div>
+  <p class="muted" style="margin:6px 0">Oder ohne KI umwandeln (Kantenerkennung):</p>
+  <div class="pv"><canvas id="cPv"></canvas></div>
+  <div class="sliders">
+   <label>Modus <select id="cMode"><option value="map">Straßenkarte (Konturen)</option><option value="photo">Luftbild / Foto (Konturen)</option><option value="thr">Zeichnung / Scan (Schwarz-Weiß)</option><option value="faded">Original blass, grau (zum Nachzeichnen)</option><option value="color">Original blass, farbig</option></select></label>
+   <label><span id="cSensL">Empfindlichkeit</span> <input type="range" id="cSens" min="1" max="100"></label>
+   <label class="ed">Glättung <input type="range" id="cSmooth" min="0" max="5"></label>
+   <label class="ed">Störungen entfernen <input type="range" id="cNoise" min="0" max="400"></label>
+   <label class="ed">Linienstärke <input type="range" id="cThick" min="1" max="4"></label>
+  </div>
+  <p class="muted">Tipp: Danach mit dem <b>Radierer</b> störende Reste entfernen und mit <b>Linie/Spur</b> Fahrbahnränder nachziehen.</p>
+  <div class="btnrow"><button id="cNo">Abbrechen</button><button id="cOk" class="primary">Übernehmen</button></div>`,'wide');
+ const pv=$('#cPv',m); let o={mode:'map',...CPRESET.map}; let t=0;
+ function setUI(){$('#cMode',m).value=o.mode;$('#cSens',m).value=o.sens;$('#cSmooth',m).value=o.smooth;$('#cNoise',m).value=o.noise;$('#cThick',m).value=o.thick;const ed=!['faded','color'].includes(o.mode);m.querySelectorAll('.ed').forEach(l=>l.style.display=ed?'':'none');$('#cSensL',m).textContent=ed?'Empfindlichkeit':'Stärke';}
+ function run(){clearTimeout(t);t=setTimeout(()=>{const r=sketchify(im,900,o);pv.width=r.width;pv.height=r.height;pv.getContext('2d').drawImage(r,0,0);},120);}
+ setUI(); run();
+ $('#cMode',m).onchange=e=>{o={mode:e.target.value,...CPRESET[e.target.value]};setUI();run();};
+ for(const [id,k] of [['cSens','sens'],['cSmooth','smooth'],['cNoise','noise'],['cThick','thick']]) $('#'+id,m).oninput=e=>{o[k]=+e.target.value;run();};
+ $('#cNo',m).onclick=()=>closeModal(m);
+ $('#cOsm',m).onclick=()=>{const go=async()=>{closeModal(m);busy(true,'KI erkennt den Ort im Screenshot …',()=>{if(aiCtrl)aiCtrl.abort();});
+   try{const r=await aiLocate(im);busy(false);const st=(r.streets||[]).filter(Boolean);let q=st.length>=2?`${st[0]} / ${st[1]}`:(st[0]||'');if(r.city)q+=(q?', ':'')+r.city;
+    if(typeof r.lat==='number'&&typeof r.lon==='number')openMapPicker({center:{lat:r.lat,lon:r.lon,z:18},query:q});else openMapPicker({query:q,autoSearch:!!q});
+    if(!q&&!(typeof r.lat==='number'))toast('Ort nicht erkannt – bitte suchen');}
+   catch(e){busy(false);if(e&&e.name==='AbortError')return;toast('KI-Ortserkennung fehlgeschlagen – bitte Ort suchen');openMapPicker({});}};
+  if(!aiKeyOf(aiProv()))openAiSettings(go);else go();};
+ $('#cAi',m).onclick=()=>{const note=$('#cAiNote',m).value.trim();const go=()=>{closeModal(m);runAi(im,note);};if(!aiKeyOf(aiProv()))openAiSettings(go);else go();};
+ $('#cOk',m).onclick=()=>{busy(true,'Skizze wird erstellt …');setTimeout(()=>{try{const r=sketchify(im,1800,o);begin(true);bgCanvas=r;doc.bgm={cx:WW/2,cy:WH/2,w:1,h:1,rot:0,op:1,vis:true};fitBg();commit(true);}finally{busy(false);}closeModal(m);setTool('select');fitView();toast('Skizze erstellt – jetzt Fahrzeuge und Spuren einfügen');},50);};
+}
+function fitBg(){if(!bgCanvas||!doc.bgm)return;const s=Math.max(WW/bgCanvas.width,WH/bgCanvas.height);Object.assign(doc.bgm,{cx:WW/2,cy:WH/2,w:bgCanvas.width*s,h:bgCanvas.height*s,rot:0});}
+
+/* ================= KI-Skizze (Claude) ================= */
+const AI_PROV={gemini:'Google Gemini',claude:'Anthropic Claude'};
+const AI_MODELS={gemini:{'gemini-3.8-flash':'Gemini 3.8 Flash – schnell (empfohlen)','gemini-3.6-flash':'Gemini 3.6 Flash','gemini-pro-latest':'Gemini Pro (neueste) – genauer, evtl. kostenpflichtig'},
+ claude:{'claude-sonnet-5-5':'Claude Sonnet 5.5 – schnell, günstig','claude-opus-5-5':'Claude Opus 5.5 – am genauesten'}};
+const aiProv=()=>S.aiProv||'gemini';
+const aiKeyOf=pv=>pv==='claude'?S.aiKey:S.gemKey;
+function openAiSettings(then){
+ let pv=aiProv();
+ const m=modal(`<h3>KI-Skizze – Einstellungen</h3>
+ <div class="form">
+  <label>Anbieter<select id="kProv">${Object.entries(AI_PROV).map(([k,v])=>`<option value="${k}" ${k===pv?'selected':''}>${v}</option>`).join('')}</select></label>
+  <p class="muted" id="kInfo" style="margin:0"></p>
+  <label>API-Schlüssel<input id="kKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label>Modell<select id="kModel"></select></label>
+  <label>Eigene Modell-ID (optional, überschreibt Auswahl)<input id="kCustom" autocapitalize="off" spellcheck="false" placeholder="z. B. gemini-3.8-flash"></label>
+  <label style="display:flex;gap:8px;align-items:center;color:#dbe4ee"><input type="checkbox" id="kBg" ${S.aiBg!==false?'checked':''}> Originalkarte blass als Hintergrund behalten (zum Kontrollieren)</label>
+  <label style="display:flex;gap:8px;align-items:center;color:#dbe4ee"><input type="checkbox" id="kAlign" ${S.aiAlign!==false?'checked':''}> Hauptstraße automatisch waagerecht ausrichten</label>
+ </div>
+ <div class="btnrow"><button id="kNo">Abbrechen</button><button id="kOk" class="primary">Speichern</button></div>`);
+ const keys={gemini:S.gemKey||'',claude:S.aiKey||''}, models={gemini:S.gemModel||'gemini-3.8-flash',claude:S.aiModel||'claude-sonnet-5-5'};
+ const INFO={gemini:'Kostenloser Schlüssel: aistudio.google.com → „Get API key“ → „API-Schlüssel erstellen“. Achtung: Im kostenlosen Kontingent darf Google die gesendeten Bilder zur Produktverbesserung nutzen (auch durch menschliche Prüfer). Gesendet wird nur das Kartenbild und dein optionaler Hinweis – dort keine Personendaten eintragen.',
+  claude:'Schlüssel: platform.claude.com → Settings → API keys (Guthaben nötig, wenige Cent pro Skizze). Gesendet wird nur das Kartenbild und dein optionaler Hinweis.'};
+ function show(){const ms=AI_MODELS[pv];$('#kInfo',m).textContent=INFO[pv];$('#kKey',m).value=keys[pv];$('#kKey',m).placeholder=pv==='claude'?'sk-ant-…':'AQ.… oder AIza…';
+  const cur=models[pv];$('#kModel',m).innerHTML=Object.entries(ms).map(([k,v])=>`<option value="${k}" ${k===cur?'selected':''}>${v}</option>`).join('');$('#kCustom',m).value=ms[cur]?'':cur;}
+ show();
+ $('#kProv',m).onchange=e=>{keys[pv]=$('#kKey',m).value.trim();models[pv]=$('#kCustom',m).value.trim()||$('#kModel',m).value;pv=e.target.value;show();};
+ $('#kNo',m).onclick=()=>closeModal(m);
+ $('#kOk',m).onclick=()=>{keys[pv]=$('#kKey',m).value.trim();models[pv]=$('#kCustom',m).value.trim()||$('#kModel',m).value;
+  if(!keys[pv]){toast('Bitte API-Schlüssel eingeben');return;}
+  S.aiProv=pv;S.gemKey=keys.gemini;S.aiKey=keys.claude;S.gemModel=models.gemini;S.aiModel=models.claude;S.aiBg=$('#kBg',m).checked;S.aiAlign=$('#kAlign',m).checked;saveSettings();closeModal(m);if(then)then();};
+}
+const AI_SYSTEM=`Du bist Experte für polizeiliche Verkehrsunfallskizzen in Deutschland. Du bekommst ein Bild eines Kartenausschnitts (Screenshot aus Google Maps, Apple Karten, OpenStreetMap, Luftbild oder Foto einer Karte). Beschreibe das Straßennetz als Modell – die App konstruiert daraus die Skizze mit exakt parallelen Rändern und einheitlichen Fahrstreifenbreiten. Gib das Ergebnis ausschließlich über das Werkzeug skizze_erstellen zurück.
+
+KOORDINATEN: Pixel im übergebenen Bild, Ursprung oben links, x nach rechts, y nach unten. Miss sorgfältig.
+
+STRASSEN (roads) – das Wichtigste:
+- Für jede Straße und jeden Weg GENAU EIN Eintrag mit der MITTELLINIE ("centerline") über die ganze sichtbare Länge bis zum Rand der map_area. Bei Autobahnen und Straßen mit Mittelstreifen ist die Mittellinie die Mitte des Mittelstreifens – beide Richtungsfahrbahnen sind EINE Straße.
+- Die Mittellinie liegt exakt auf der Straßenmitte im Bild. Gerade Straßen: nur Anfangs- und Endpunkt. Kurven: Punkte etwa alle 3–5 % der Bildbreite, gleichmäßig.
+- "edge_point": ein Punkt genau auf dem äußeren Fahrbahnrand RECHTS der Mittellinie (in Richtung der Punktreihenfolge gesehen), etwa in der Mitte des sichtbaren Abschnitts. Daraus wird die Breite bestimmt.
+- "type": autobahn | bundesstrasse | landstrasse | innerorts | rampe (Auf-/Abfahrt) | weg (Feld-, Rad-, Fußweg).
+- "lanes_forward": Anzahl Fahrstreifen in Richtung der Punktreihenfolge (Rechtsverkehr, also rechts der Mittellinie); "lanes_backward": Gegenrichtung. Einbahnstraße/Rampe: lanes_backward = 0. Weg: 1 und 0. Standstreifen nicht mitzählen.
+- "divided": true bei baulich getrenntem Mittelstreifen (Autobahn, vierstreifige Bundesstraße).
+- "center_marking": dashed | solid | none (nur bei ungeteilten Straßen).
+- "bridges": Abschnitte, in denen DIESE Straße auf einer Brücke verläuft (über Bahn, Weg, Fluss) – je {"from": Punkt, "to": Punkt} auf der Mittellinie.
+- "name": Straßennummer oder -name, falls erkennbar (z. B. "A20", "B104", "Woldegker Straße").
+- "label_forward" / "label_backward": Fahrtziel je Richtung, nur wenn sicher ableitbar (z. B. "Fahrtrichtung Lübeck"); sonst weglassen.
+
+WEITERES:
+- map_area: Bereich, in dem wirklich Karte zu sehen ist – ohne Statusleiste, Suchfeld, Buttons, Bottom-Sheet, Vorschaubilder.
+- lines: nur Dinge, die KEINE Straße sind: "bruecke" (Bauwerkskante eines Bauwerks, das über eine Straße führt), "gebaeude" (closed=true), "gewaesser", "sonstige" (z. B. Bahngleise). Keine Fahrbahnränder oder Markierungen – die erzeugt die App.
+- points: Ampeln, markante Einzelbäume, Laternen, Verkehrszeichen, Fußgängerüberwege. Leitpfosten erzeugt die App selbst.
+- labels: zusätzliche Beschriftungen, die nicht schon Straßenname oder Fahrtziel sind (z. B. "Brücke", "Feldweg", "Bahnlinie"), parallel zum Objekt; angle_deg im Bild (0 = waagerecht, positiv im Uhrzeigersinn).
+- FAHRZEUGE HERAUSRECHNEN: Fahrzeuge, Personen, Pins, Straßennummern-Schilder, App-Buttons und Kompass niemals zeichnen; Straßen laufen unter ihnen durch. Jedes solche Objekt als Rechteck in "remove_boxes" (eng anliegend, inkl. Schatten).
+- location_text: kurze Ortsangabe aus erkennbaren Infos (Straße, angezeigte Koordinaten), z. B. "A20, nahe 53.681441, 13.330993".
+- north_up: false nur, wenn die Karte erkennbar gedreht ist.`;
+const AI_PT={type:'array',items:{type:'number'},minItems:2,maxItems:2};
+const AI_TOOL={name:'skizze_erstellen',description:'Gibt das erkannte Straßenmodell und weitere Elemente in Bildpixel-Koordinaten zurück.',input_schema:{type:'object',properties:{
+ map_area:{type:'array',items:{type:'number'},minItems:4,maxItems:4,description:'[x0,y0,x1,y1] Kartenbereich ohne Bedienelemente'},
+ north_up:{type:'boolean'},
+ location_text:{type:'string'},
+ roads:{type:'array',items:{type:'object',properties:{
+  type:{type:'string',enum:['autobahn','bundesstrasse','landstrasse','innerorts','rampe','weg']},
+  centerline:{type:'array',items:AI_PT,minItems:2},edge_point:AI_PT,
+  lanes_forward:{type:'integer'},lanes_backward:{type:'integer'},divided:{type:'boolean'},
+  center_marking:{type:'string',enum:['dashed','solid','none']},
+  bridges:{type:'array',items:{type:'object',properties:{from:AI_PT,to:AI_PT},required:['from','to']}},
+  name:{type:'string'},label_forward:{type:'string'},label_backward:{type:'string'}},required:['type','centerline']}},
+ lines:{type:'array',items:{type:'object',properties:{kind:{type:'string',enum:['bruecke','gebaeude','gewaesser','sonstige']},points:{type:'array',items:AI_PT,minItems:2},closed:{type:'boolean'}},required:['kind','points']}},
+ points:{type:'array',items:{type:'object',properties:{kind:{type:'string',enum:['baum','ampel','laterne','vz205','vz206','vz306','zebra']},x:{type:'number'},y:{type:'number'},angle_deg:{type:'number'}},required:['kind','x','y']}},
+ labels:{type:'array',items:{type:'object',properties:{text:{type:'string'},x:{type:'number'},y:{type:'number'},angle_deg:{type:'number'},bold:{type:'boolean'}},required:['text','x','y']}},
+ remove_boxes:{type:'array',description:'Fahrzeuge, Personen, Pins, Schilder, Buttons: [x0,y0,x1,y1]',items:{type:'array',items:{type:'number'},minItems:4,maxItems:4}}
+},required:['map_area','roads']}};
+const GEM_FORMAT=`
+
+AUSGABEFORMAT: Antworte nur mit JSON nach diesem Schema. ALLE Koordinaten normiert auf 0–1000 bezogen auf das ganze Bild; Punkte immer als [y, x] (erst y, dann x), Rechtecke als [ymin, xmin, ymax, xmax].
+{
+ "map_area": [ymin,xmin,ymax,xmax],
+ "north_up": true,
+ "location_text": "…",
+ "roads": [{"type":"autobahn|bundesstrasse|landstrasse|innerorts|rampe|weg","centerline":[[y,x],[y,x]],"edge_point":[y,x],"lanes_forward":2,"lanes_backward":2,"divided":true,"center_marking":"dashed|solid|none","bridges":[{"from":[y,x],"to":[y,x]}],"name":"…","label_forward":"…","label_backward":"…"}],
+ "lines": [{"kind":"bruecke|gebaeude|gewaesser|sonstige","points":[[y,x],…],"closed":false}],
+ "points": [{"kind":"baum|ampel|laterne|vz205|vz206|vz306|zebra","point":[y,x],"angle_deg":0}],
+ "labels": [{"text":"…","point":[y,x],"angle_deg":0,"bold":false}],
+ "remove_boxes": [[ymin,xmin,ymax,xmax]]
+}`;
+const GEM_SYSTEM=()=>AI_SYSTEM.replace('ausschließlich über das Werkzeug skizze_erstellen zurück','als JSON zurück').replace('KOORDINATEN: Pixel im übergebenen Bild, Ursprung oben links, x nach rechts, y nach unten.','KOORDINATEN: normiert 0–1000, Ursprung oben links, Punkte als [y, x].')+GEM_FORMAT;
+const P2=a=>Array.isArray(a)&&a.length>=2&&typeof a[0]==='number'&&typeof a[1]==='number';
+function gemToPx(g,w,h){ // [y,x] 0–1000 -> Pixel [x,y]
+ const P=p=>[p[1]/1000*w,p[0]/1000*h], Bx=b=>[b[1]/1000*w,b[0]/1000*h,b[3]/1000*w,b[2]/1000*h];
+ const okB=b=>Array.isArray(b)&&b.length===4&&b.every(v=>typeof v==='number');
+ return {map_area:okB(g.map_area)?Bx(g.map_area):null,north_up:g.north_up,location_text:g.location_text,
+  roads:(g.roads||[]).map(r=>({...r,centerline:(r.centerline||[]).filter(P2).map(P),edge_point:P2(r.edge_point)?P(r.edge_point):null,
+   bridges:(r.bridges||[]).filter(b=>b&&P2(b.from)&&P2(b.to)).map(b=>({from:P(b.from),to:P(b.to)}))})),
+  lines:(g.lines||[]).map(l=>({kind:l.kind,closed:!!l.closed,points:(l.points||[]).filter(P2).map(P)})),
+  points:(g.points||[]).filter(p=>P2(p.point)).map(p=>{const q=P(p.point);return {kind:p.kind,x:q[0],y:q[1],angle_deg:p.angle_deg};}),
+  labels:(g.labels||[]).filter(t=>P2(t.point)).map(t=>{const q=P(t.point);return {text:t.text,x:q[0],y:q[1],angle_deg:t.angle_deg,bold:t.bold};}),
+  remove_boxes:(g.remove_boxes||[]).filter(okB).map(Bx)};
+}
+function parseJsonLoose(t){t=String(t||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'');try{return JSON.parse(t);}catch(e){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a>=0&&b>a)return JSON.parse(t.slice(a,b+1));throw e;}}
+const GEM_FALLBACK_=0;const GEM_FALLBACK=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'];
+const sleep=ms=>new Promise((res,rej)=>{const t=setTimeout(res,ms);if(aiCtrl)aiCtrl.signal.addEventListener('abort',()=>{clearTimeout(t);const e=new Error('abgebrochen');e.name='AbortError';rej(e);});});
+async function gemCallRetry(b64,w,h,note){
+ const first=S.gemModel||'gemini-3.8-flash'; const models=[first,...GEM_FALLBACK.filter(m=>m!==first)];
+ let last=null;
+ for(let mi=0;mi<models.length;mi++){
+  for(let t=0;t<2;t++){
+   if(mi||t) busy(true,`Gemini ausgelastet – neuer Versuch mit ${models[mi]} …`,()=>{if(aiCtrl)aiCtrl.abort();});
+   try{const r=await gemCall(b64,w,h,note,models[mi]); if(mi) toast('Erstellt mit Ausweichmodell '+models[mi]); return r;}
+   catch(e){ if(e.name==='AbortError') throw e; last=e;
+    if(e.retry==='same'){busy(true,'Verbindung unterbrochen/ausgelastet – neuer Versuch …',()=>{if(aiCtrl)aiCtrl.abort();});await sleep(t?8000:3000);continue;}
+    if(e.retry==='next') break;
+    throw e; }
+  }
+ }
+ throw last;
+}
+let gemNoThink=false;
+function parseGemini(text){ // normale JSON-Antwort oder SSE-Stream
+ if(!/^\s*data:/m.test(text)){const j=JSON.parse(text);return {chunks:[j]};}
+ const chunks=[];for(const line of text.split(/\r?\n/)){const m=line.match(/^data:\s*(.*)$/);if(!m||!m[1].trim())continue;try{chunks.push(JSON.parse(m[1]));}catch(e){}}
+ return {chunks};
+}
+async function gemCall(b64,w,h,note,model){
+ const body={systemInstruction:{parts:[{text:GEM_SYSTEM()}]},contents:[{role:'user',parts:[{inlineData:{mimeType:'image/jpeg',data:b64}},{text:'Erstelle aus diesem Kartenausschnitt die Unfallskizze.'+(note?`\nHinweis des Sachbearbeiters: ${note}`:'')}]}],
+  generationConfig:{responseMimeType:'application/json',maxOutputTokens:32768}};
+ if(/^gemini-3/.test(model)&&!gemNoThink) body.generationConfig.thinkingConfig={thinkingLevel:'low'};
+ const r=await aiPost(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,{'content-type':'application/json','x-goog-api-key':S.gemKey},JSON.stringify(body));
+ if(r.status===400&&/thinking/i.test(r.text)&&!gemNoThink){gemNoThink=true;return gemCall(b64,w,h,note,model);}
+ if(r.status<200||r.status>=300){const msg=errMsg(r.text);
+  const E=t=>{const e=new Error(t);if(r.status>=500||r.status===429)e.retry='same';if(r.status===404||(r.status===403&&/model/i.test(msg)))e.retry='next';return e;};
+  if(r.status>=500) throw E(`Gemini ist gerade überlastet (Fehler ${r.status}${msg?': '+msg:''}). Bitte später erneut versuchen.`);
+  if(r.status===429) throw E(`Kontingent erschöpft oder zu viele Anfragen (429${msg?': '+msg:''}).`);
+  throw E((r.status===400&&/api key/i.test(msg))||r.status===401?'Der API-Schlüssel wurde abgelehnt ('+r.status+'). Schlüssel prüfen bzw. in AI Studio neu erstellen. '+msg:r.status===403?'Kein Zugriff mit diesem API-Schlüssel. '+msg:r.status===404?'Modell nicht gefunden – in den KI-Einstellungen ein anderes wählen.':r.status===429?'Kontingent erschöpft oder zu viele Anfragen – kurz warten oder anderes Modell wählen.':r.status>=500?'Gemini ist gerade überlastet – bitte gleich noch einmal versuchen.':`Fehler ${r.status}: ${msg}`);}
+ let P;try{P=parseGemini(r.text);}catch(e){throw new Error('Unerwartete Antwort von Gemini.');}
+ let txt='',fin='',block='';
+ for(const j of P.chunks){ if(j.error){const e=new Error(`Gemini-Fehler: ${j.error.message||j.error.status||''}`);e.retry='same';throw e;}
+  if(j.promptFeedback&&j.promptFeedback.blockReason)block=j.promptFeedback.blockReason;
+  const c=(j.candidates||[])[0];if(!c)continue;if(c.finishReason)fin=c.finishReason;
+  txt+=((c.content&&c.content.parts)||[]).filter(p=>p.text&&!p.thought).map(p=>p.text).join('');}
+ if(!txt){const e=new Error('Gemini hat keine Skizze geliefert'+(block?` (blockiert: ${block})`:fin?` (${fin})`:'')+'.');if(!block)e.retry='same';throw e;}
+ const cand={finishReason:fin};
+ let g; try{g=parseJsonLoose(txt);}catch(e){throw new Error(cand.finishReason==='MAX_TOKENS'?'Antwort zu lang abgeschnitten – bitte erneut versuchen.':'Gemini-Antwort war kein gültiges Skizzenformat.');}
+ return gemToPx(g,w,h);
+}
+let aiCtrl=null;
+// HTTP-POST: in der App nativ (ohne CORS), im Browser per fetch
+const httpWait={};
+window.__httpCb=function(id,status,b64){const w=httpWait[id];if(!w)return;delete httpWait[id];let t='';try{t=new TextDecoder().decode(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));}catch(e){}w({status,text:t});};
+function aiPost(url,headers,body){
+ const signal=aiCtrl&&aiCtrl.signal;
+ if(NATIVE&&window.AndroidBridge.httpPost){
+  return new Promise((res,rej)=>{const id='h'+uid();httpWait[id]=r=>{if(r.status<0){const e=new Error('Netzwerkfehler: '+r.text);e.retry='same';rej(e);}else res(r);};
+   if(signal)signal.addEventListener('abort',()=>{delete httpWait[id];const e=new Error('abgebrochen');e.name='AbortError';rej(e);});
+   window.AndroidBridge.httpPost(id,url,JSON.stringify(headers),body);});
+ }
+ return fetch(url,{method:'POST',signal,headers,body}).then(async r=>({status:r.status,text:await r.text()}),e=>{if(e.name==='AbortError')throw e;const x=new Error('Netzwerkfehler: '+(e.message||e));x.retry='same';throw x;});
+}
+const errMsg=t=>{try{const j=JSON.parse(t);return (j.error&&j.error.message)||'';}catch(e){return String(t||'').slice(0,200);}};
+async function aiAnalyze(im,note){
+ const sw=im.naturalWidth||im.width, sh=im.naturalHeight||im.height; const sc=Math.min(1,1568/Math.max(sw,sh));
+ const w=Math.round(sw*sc), h=Math.round(sh*sc); const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,w,h); x.drawImage(im,0,0,w,h);
+ const b64=c.toDataURL('image/jpeg',0.9).split(',')[1];
+ if(aiProv()==='gemini'){aiCtrl=new AbortController();return {data:await gemCallRetry(b64,w,h,note),w,h,src:im};}
+ const body={model:S.aiModel||'claude-sonnet-5-5',max_tokens:16000,system:AI_SYSTEM,tools:[AI_TOOL],tool_choice:{type:'tool',name:'skizze_erstellen'},
+  messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},{type:'text',text:`Bildgröße: ${w} × ${h} Pixel. Erstelle daraus die Unfallskizze.`+(note?`\nHinweis des Sachbearbeiters: ${note}`:'')}]}]};
+ aiCtrl=new AbortController();
+ const r=await aiPost('https://api.anthropic.com/v1/messages',{'content-type':'application/json','x-api-key':S.aiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},JSON.stringify(body));
+ if(r.status<200||r.status>=300){const msg=errMsg(r.text);
+  throw new Error(r.status===401?'Der API-Schlüssel ist ungültig.':r.status===403?'Kein Zugriff mit diesem API-Schlüssel.':r.status===404?'Modell nicht verfügbar – in den KI-Einstellungen ein anderes wählen.':r.status===429?'Zu viele Anfragen oder Guthaben aufgebraucht. '+msg:(r.status===529||r.status>=500)?'Claude ist gerade überlastet – bitte gleich noch einmal versuchen.':`Fehler ${r.status}: ${msg}`);}
+ let j;try{j=JSON.parse(r.text);}catch(e){throw new Error('Unerwartete Antwort von Claude.');} const tu=(j.content||[]).find(q=>q.type==='tool_use');
+ if(!tu||!tu.input) throw new Error('Claude hat keine Skizze geliefert.');
+ return {data:tu.input,w,h,src:im};
+}
+async function runAi(im,note){
+ busy(true,AI_PROV[aiProv()].split(' ')[1]+' erkennt die Karte und zeichnet die Skizze …\n(dauert etwa 20–90 Sekunden)',()=>{if(aiCtrl)aiCtrl.abort();});
+ try{ const res=await aiAnalyze(im,note); busy(true,'Skizze wird aufgebaut …'); buildFromAi(res,S.aiBg!==false,S.aiAlign!==false); busy(false);
+  setTool('all'); fitView(); toast('Skizze erstellt – Ausschnitt anpassen, dann „Fertig“ und Fahrzeuge einfügen'); }
+ catch(e){ busy(false); if(e&&e.name==='AbortError'){toast('Abgebrochen');return;}
+  const m=modal(`<h3>KI-Skizze fehlgeschlagen</h3><p>${esc(e.message||e)}</p><div class="btnrow"><button id="eSet">KI-Einstellungen</button><button id="eNo">Schließen</button><button id="eRe" class="primary">Erneut versuchen</button></div>`);
+  $('#eNo',m).onclick=()=>closeModal(m); $('#eSet',m).onclick=()=>{closeModal(m);openAiSettings();}; $('#eRe',m).onclick=()=>{closeModal(m);runAi(im,note);}; }
+ finally{aiCtrl=null;}
+}
+const AI_LINE={bruecke:{style:'bridge',w:2.4},gebaeude:{style:'solid',w:1.6},gewaesser:{style:'solid',w:2,color:'#1f5fd6'},sonstige:{style:'solid',w:1.5}};
+const AI_SYM={leitpfosten:'leitpfosten',baum:'baum',ampel:'lsa',laterne:'laterne',vz205:'vz205',vz206:'vz206',vz306:'vz306',zebra:'zebra'};
+// Bereich aus Randpixeln auffüllen (Coons-Fläche) – entfernt Fahrzeuge, Pins usw.
+function inpaint(cnv,bx0,by0,bx1,by1){
+ const pad=3; const X0=Math.max(0,Math.floor(bx0)-pad),Y0=Math.max(0,Math.floor(by0)-pad),X1=Math.min(cnv.width-1,Math.ceil(bx1)+pad),Y1=Math.min(cnv.height-1,Math.ceil(by1)+pad);
+ const w=X1-X0+1,h=Y1-Y0+1; if(w<3||h<3||w*h>cnv.width*cnv.height*0.25)return;
+ const x=cnv.getContext('2d'); const id=x.getImageData(X0,Y0,w,h),d=id.data; const at=(i,j,c)=>d[(j*w+i)*4+c];
+ const out=new Uint8ClampedArray(d);
+ for(let j=1;j<h-1;j++)for(let i=1;i<w-1;i++){const u=i/(w-1),v=j/(h-1);const o=(j*w+i)*4;
+  for(let c=0;c<3;c++){const L=at(0,j,c),R=at(w-1,j,c),T=at(i,0,c),B=at(i,h-1,c);
+   const C=(1-u)*(1-v)*at(0,0,c)+u*(1-v)*at(w-1,0,c)+(1-u)*v*at(0,h-1,c)+u*v*at(w-1,h-1,c);
+   out[o+c]=(1-u)*L+u*R+(1-v)*T+v*B-C;}}
+ id.data.set(out); x.putImageData(id,X0,Y0);
+}
+/* ---- Straßenmodell -> Skizze ---- */
+const ROAD_RANK={weg:0,rampe:1,innerorts:2,landstrasse:3,bundesstrasse:4,autobahn:5};
+const SHOULDER={autobahn:0.8,bundesstrasse:0.2,landstrasse:0.15,innerorts:0,rampe:0.3,weg:0};
+function polyLen(p){let L=0;for(let i=1;i<p.length;i++)L+=dist(p[i-1],p[i]);return L;}
+function smoothLine(p,diag){ // {x,y}[] -> geglättet; fast gerade -> exakt gerade
+ p=p.filter((q,i)=>!i||dist(q,p[i-1])>0.5); if(p.length<2)return p;
+ const a=p[0],b=p[p.length-1],L=polyLen(p); let dev=0; for(const q of p)dev=Math.max(dev,distSeg(q,a,b));
+ if(dev<Math.max(0.015*L,0.005*diag)) return [a,b];
+ let r=resample(p,Math.max(L/90,diag*0.006)); if(dist(r[r.length-1],b)>0.5)r.push({x:b.x,y:b.y});
+ for(let pass=0;pass<3;pass++) r=r.map((q,i)=>{if(i<1||i>r.length-2)return q;let sx=0,sy=0,n=0;for(let j=Math.max(0,i-2);j<=Math.min(r.length-1,i+2);j++){sx+=r[j].x;sy+=r[j].y;n++;}return {x:sx/n,y:sy/n};});
+ return r;
+}
+function projectS(p,pts){let best=1e18,bs=0,acc=0;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy,L=Math.sqrt(l2);let t=l2?((p.x-a.x)*dx+(p.y-a.y)*dy)/l2:0;t=clamp(t,0,1);const d=Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy));if(d<best){best=d;bs=acc+t*L;}acc+=L;}return {s:bs,d:best};}
+function pointAtS(pts,s){let acc=0;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],L=dist(a,b);if(acc+L>=s||i===pts.length-1){const t=L?clamp((s-acc)/L,0,1):0;return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,ang:Math.atan2(b.y-a.y,b.x-a.x)};}acc+=L;}return {x:pts[0].x,y:pts[0].y,ang:0};}
+function subPath(pts,s0,s1){const rev=s1<s0;if(rev)[s0,s1]=[s1,s0];const out=[pointAtS(pts,s0)];let acc=0;for(let i=1;i<pts.length;i++){acc+=dist(pts[i-1],pts[i]);if(acc>s0&&acc<s1)out.push({x:pts[i].x,y:pts[i].y});}out.push(pointAtS(pts,s1));const r=out.map(q=>({x:q.x,y:q.y}));return rev?r.reverse():r;}
+function visRange(pts,len){let a=null,b=0;for(let s=0;s<=len;s+=15){const q=pointAtS(pts,s);if(q.x>=0&&q.x<=WW&&q.y>=0&&q.y<=WH){if(a===null)a=s;b=s;}}return a===null?[0,len]:[a,b];}
+const offP=(p,d)=>d?offsetPts(p,d).map(pt):p.map(pt);
+function buildRoad(rd,LW,out){
+ const pts=rd.pts, type=rd.type, len=polyLen(pts); if(len<5)return;
+ const [v0,v1]=visRange(pts,len), vl=Math.max(1,v1-v0);
+ const brS=(rd.bridges||[]).map(b=>{const s0=projectS(b.from,pts).s,s1=projectS(b.to,pts).s;return [Math.min(s0,s1),Math.max(s0,s1)];});
+ const base={color:'#111111',ai:1}; const sm=pts.length>2?{smooth:true}:{};
+ const L_=(style,p,w)=>out.lines.push({type:'line',style,w,pts:p,...sm,...base});
+ if(type==='weg'){const hw=0.42*LW;out.lines.push({type:'line',style:'surface',w:hw*2,pts:offP(pts,0),...sm,...base,lock:1});L_('solid',offP(pts,hw),1.8);L_('solid',offP(pts,-hw),1.8);}
+ else{
+  const nF=Math.max(0,Math.min(6,rd.lanes_forward|0)), nB=Math.max(0,Math.min(6,rd.lanes_backward|0)), div=!!rd.divided&&nF>0&&nB>0;
+  const med=div?0.6*LW:0, sh=(SHOULDER[type]||0)*LW;
+  const R=med+nF*LW+(nF?sh:0), Lf=med+nB*LW+(nB?sh:0);
+  out.lines.push({type:'line',style:'surface',w:R+Lf+3,pts:offP(pts,(R-Lf)/2),...sm,...base,lock:1});
+  L_('curb',offP(pts,R),2.4); L_('curb',offP(pts,-Lf),2.4);
+  if(div){L_('curb',offP(pts,med),2.2);L_('curb',offP(pts,-med),2.2);L_('guardrail',offP(pts,0),2.2);}
+  else if(nF&&nB&&rd.center_marking!=='none')L_(rd.center_marking==='solid'?'solid':'dashed',offP(pts,0),2);
+  for(const [n,sg] of [[nF,1],[nB,-1]]){for(let k=1;k<n;k++)L_('dashed',offP(pts,sg*(med+k*LW)),2);if(n&&sh>0.25*LW)L_('solid',offP(pts,sg*(med+n*LW)),1.6);}
+  // Fahrtrichtungen: Text auf der Spur, Pfeil dahinter
+  const dirs=[[nF,1,rd.label_forward,0.52],[nB,-1,rd.label_backward,0.48]];
+  for(const [n,sg,lab,f] of dirs){if(!n)continue;const sc=v0+vl*f;let tw=0,ts=16;
+   if(lab){ctx.save();ctx.font=`${ts}px Roboto, Arial, sans-serif`;tw=ctx.measureText(lab).width;ctx.restore();}
+   const arrL=Math.min(170,vl*0.12), gap=14;
+   // Reihenfolge in Fahrtrichtung: Text, dann Pfeil
+   const tS=sc-sg*(arrL/2), tE=tS+sg*(tw+gap), aE=tE+sg*arrL;
+   const d=med+(n-0.5)*LW+(n>1?0:0); const lane=med+(n-0.5)*LW; // äußerster Fahrstreifen-Mitte -> mittlere Spur nutzen
+   const off=sg*(med+LW*(n>1?n-1:0.5)-(n>1?0:0));
+   const laneOff=sg*(med+(n-0.5)*LW); // Mitte des rechten (Haupt-)Fahrstreifens
+   const arr=offP(subPath(pts,tE,aE),Math.abs(laneOff)); // Pfad läuft bereits in Fahrtrichtung -> rechts davon
+   out.lines.push({type:'line',style:'arrow',w:2.2,pts:arr,...(arr.length>2?{smooth:true}:{}),...base});
+   if(lab){const c=pointAtS(pts,(tS+tE)/2+(-sg*gap/2));let ang=normAng(c.ang+(sg<0?Math.PI:0));if(ang>Math.PI/2)ang-=Math.PI;if(ang<-Math.PI/2)ang+=Math.PI;
+    out.texts.push({type:'text',text:lab,x:c.x-Math.sin(c.ang)*laneOff,y:c.y+Math.cos(c.ang)*laneOff,rot:ang,s:1,size:ts,color:'#111111',...base});}}
+  // Leitpfosten (außerorts)
+  if(['autobahn','bundesstrasse','landstrasse'].includes(type)){const sp=Math.max(220,LW*7);for(let s=v0+sp/2;s<v1;s+=sp){if(brS.some(([a,b])=>s>a-30&&s<b+30))continue;for(const off of [R+16,-(Lf+16)]){const q=offP([pointAtS(pts,s)],0)[0];const c=pointAtS(pts,s);out.syms.push({type:'sym',kind:'leitpfosten',x:Math.round((c.x-Math.sin(c.ang)*off)*10)/10,y:Math.round((c.y+Math.cos(c.ang)*off)*10)/10,rot:0,s:1,...base});}}}
+  // Brücken
+  for(const [s0,s1] of brS){if(s1-s0<10)continue;const sp=subPath(pts,s0,s1);
+   L_('bridge',offP(sp,R+7),2.2); L_('bridge',offP(sp,-(Lf+7)),2.2);}
+  rd._R=R;
+ }
+ // Name
+ if(rd.name){const c=pointAtS(pts,v0+vl*0.25);let ang=normAng(c.ang);if(ang>Math.PI/2)ang-=Math.PI;if(ang<-Math.PI/2)ang+=Math.PI;const off=(rd._R||0.42*LW)+30;
+  out.texts.push({type:'text',text:rd.name,x:c.x-Math.sin(c.ang)*off,y:c.y+Math.cos(c.ang)*off,rot:ang,s:1,size:22,bold:true,color:'#111111',...base});}
+}
+function buildFromAi(res,keepBg,align){
+ const d=res.data||{}, w=res.w, h=res.h; const num=v=>typeof v==='number'&&isFinite(v);
+ let ma=Array.isArray(d.map_area)&&d.map_area.length===4&&d.map_area.every(num)?d.map_area.slice():[0,0,w,h];
+ let x0=clamp(Math.min(ma[0],ma[2]),0,w),x1=clamp(Math.max(ma[0],ma[2]),0,w),y0=clamp(Math.min(ma[1],ma[3]),0,h),y1=clamp(Math.max(ma[1],ma[3]),0,h);
+ if(x1-x0<w*0.2||y1-y0<h*0.2){x0=0;y0=0;x1=w;y1=h;}
+ const diag=Math.hypot(x1-x0,y1-y0);
+ const okPts=a=>Array.isArray(a)?a.filter(p=>Array.isArray(p)&&num(p[0])&&num(p[1])):[];
+ const XY=p=>({x:p[0],y:p[1]});
+ const roads=(d.roads||[]).map(r=>({...r,type:ROAD_RANK[r.type]!=null?r.type:'innerorts',cl:smoothLine(okPts(r.centerline).map(XY),diag)})).filter(r=>r.cl.length>=2);
+ const lines=(d.lines||[]).map(l=>({...l,points:okPts(l.points)})).filter(l=>l.points.length>=2&&AI_LINE[l.kind]);
+ // Hauptrichtung aus den Straßen
+ let theta=0;
+ if(align){let sx=0,sy=0;for(const r of roads){const wgt=1+ROAD_RANK[r.type];for(let i=1;i<r.cl.length;i++){const dx=r.cl[i].x-r.cl[i-1].x,dy=r.cl[i].y-r.cl[i-1].y,L=Math.hypot(dx,dy),a=Math.atan2(dy,dx);sx+=wgt*L*Math.cos(2*a);sy+=wgt*L*Math.sin(2*a);}}
+  if(sx||sy)theta=Math.atan2(sy,sx)/2; if(Math.abs(theta*180/Math.PI)<3)theta=0;}
+ const rot=-theta, cr=Math.cos(rot), sr=Math.sin(rot), ac=Math.abs(cr), as=Math.abs(sr);
+ const cx=(x0+x1)/2, cy=(y0+y1)/2, mw=x1-x0, mh=y1-y0;
+ const kIn=Math.max((ac*WW/2+as*WH/2)/(mw/2),(as*WW/2+ac*WH/2)/(mh/2)), kAll=Math.min(WW/(ac*mw+as*mh),WH/(as*mw+ac*mh));
+ const k=Math.sqrt(kIn*kAll);
+ const Tq=q=>{const dx=q.x-cx,dy=q.y-cy;return {x:WW/2+k*(dx*cr-dy*sr),y:WH/2+k*(dx*sr+dy*cr)};};
+ const T=p=>pt(Tq(XY(p)));
+ const up=a=>{a=normAng(a);if(a>Math.PI/2)a-=Math.PI;if(a<-Math.PI/2)a+=Math.PI;return a;};
+ // einheitliche Fahrstreifenbreite bestimmen
+ const est=[];
+ for(const r of roads){if(r.type==='weg'||!P2(r.edge_point))continue;const half=projectS(XY(r.edge_point),r.cl).d*k;const nF=Math.max(1,r.lanes_forward|0);
+  const units=(r.divided&&(r.lanes_backward|0)>0?0.6:0)+nF+(SHOULDER[r.type]||0); if(half>0)est.push(half/units);}
+ est.sort((a,b)=>a-b); const LW=clamp(est.length?est[est.length>>1]:34,18,60);
+ const out={lines:[],syms:[],texts:[]};
+ roads.sort((a,b)=>ROAD_RANK[a.type]-ROAD_RANK[b.type]);
+ const nearB=q=>q.x<x0+mw*0.08||q.x>x1-mw*0.08||q.y<y0+mh*0.08||q.y>y1-mh*0.08;
+ const extend=(cl,atEnd)=>{const n=cl.length;const a=atEnd?cl[n-1]:cl[0];let i=atEnd?n-2:1;const ref=cl[i];const dx=a.x-ref.x,dy=a.y-ref.y,L=Math.hypot(dx,dy)||1;return {x:a.x+dx/L*diag*1.5,y:a.y+dy/L*diag*1.5};};
+ for(const r of roads){if(r.cl.length<2)continue;if(nearB(r.cl[r.cl.length-1]))r.cl.push(extend(r.cl,true));if(nearB(r.cl[0]))r.cl.unshift(extend(r.cl,false));}
+ for(const r of roads){const pts=r.cl.map(q=>pt(Tq(q)));const s1=simplify(pts,0.6);buildRoad({...r,pts:s1,bridges:(r.bridges||[]).filter(b=>P2(b.from)&&P2(b.to)).map(b=>({from:Tq(XY(b.from)),to:Tq(XY(b.to))}))},LW,out);}
+ for(const l of lines){const st=AI_LINE[l.kind];const pts=l.points.map(T);if(l.closed&&pts.length>2)pts.push({...pts[0]});out.lines.push({type:'line',style:st.style,color:st.color||'#111111',w:st.w,pts,ai:1});}
+ for(const p of (d.points||[])){if(!num(p.x)||!num(p.y))continue;const k2=AI_SYM[p.kind];if(!k2||k2==='leitpfosten')continue;const q=T([p.x,p.y]);out.syms.push({type:'sym',kind:k2,x:q.x,y:q.y,rot:(num(p.angle_deg)?p.angle_deg*Math.PI/180:0)+(k2==='zebra'?rot:0),s:1,ai:1});}
+ for(const t of (d.labels||[])){if(!t||!t.text||!num(t.x)||!num(t.y))continue;const q=T([t.x,t.y]);out.texts.push({type:'text',text:String(t.text),x:q.x,y:q.y,rot:up((num(t.angle_deg)?t.angle_deg:0)*Math.PI/180+rot),s:1,size:20,bold:!!t.bold,color:'#111111',ai:1});}
+ for(const o of out.texts){ctx.save();ctx.font=`${o.bold?'bold ':''}${o.size}px Roboto, Arial, sans-serif`;const tw=ctx.measureText(o.text).width;ctx.restore();
+  const hx=Math.abs(Math.cos(o.rot))*tw/2+Math.abs(Math.sin(o.rot))*o.size/2+8, hy=Math.abs(Math.sin(o.rot))*tw/2+Math.abs(Math.cos(o.rot))*o.size/2+8;
+  o.x=clamp(o.x,hx,WW-hx); o.y=clamp(o.y,hy,WH-hy);}
+ doc.meta.northRot=d.north_up!==false?rot:null;
+ begin(true);
+ doc.objs=[...out.lines,...out.syms,...doc.objs.filter(o=>!o.ai),...out.texts];
+ if(keepBg){
+  const src=res.src, fx=(src.naturalWidth||src.width)/w, fy=(src.naturalHeight||src.height)/h;
+  const cc=document.createElement('canvas'); cc.width=Math.max(2,Math.round(mw*fx)); cc.height=Math.max(2,Math.round(mh*fy));
+  cc.getContext('2d').drawImage(src,x0*fx,y0*fy,mw*fx,mh*fy,0,0,cc.width,cc.height);
+  for(const b of (d.remove_boxes||[])){if(Array.isArray(b)&&b.length===4&&b.every(num))inpaint(cc,(Math.min(b[0],b[2])-x0)*fx,(Math.min(b[1],b[3])-y0)*fy,(Math.max(b[0],b[2])-x0)*fx,(Math.max(b[1],b[3])-y0)*fy);}
+  bgCanvas=sketchify(cc,1800,{mode:'faded',sens:10,smooth:0,noise:0,thick:1});
+  doc.bgm={cx:WW/2,cy:WH/2,w:mw*k,h:mh*k,rot:rot,op:0.45,vis:true};
+ } else { bgCanvas=null; doc.bgm=null; }
+ if(!doc.meta.ort&&d.location_text) doc.meta.ort=String(d.location_text);
+ sel=null; commit(true); updateProps(); updateTitle(); render();
+}
+
+/* ================= Echte Kartendaten (OpenStreetMap) ================= */
+// Allgemeiner Web-Aufruf: in der App nativ, im Browser per fetch
+function httpReq(method,url,headers,body){
+ if(NATIVE&&window.AndroidBridge.httpReq){
+  return new Promise((res,rej)=>{const id='h'+uid();httpWait[id]=r=>{if(r.status<0){const e=new Error('Netzwerkfehler: '+r.text);e.retry='same';rej(e);}else res(r);};
+   window.AndroidBridge.httpReq(id,method,url,JSON.stringify(headers||{}),body||'');});
+ }
+ return fetch(url,{method,headers,body:method==='POST'?body:undefined}).then(async r=>({status:r.status,text:await r.text()}),e=>{throw new Error('Netzwerkfehler: '+(e.message||e));});
+}
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+async function overpass(q){
+ let last=null;
+ for(const u of OVERPASS){
+  try{const r=await httpReq('POST',u,{'content-type':'application/x-www-form-urlencoded'},'data='+encodeURIComponent(q));
+   if(r.status===200){try{return JSON.parse(r.text);}catch(e){last=new Error('Ungültige Antwort vom Kartenserver');continue;}}
+   last=new Error(r.status===429?'Kartenserver ausgelastet – bitte kurz warten.':'Kartenserver-Fehler '+r.status);}
+  catch(e){last=e;}
+ }
+ throw last||new Error('Kartendaten nicht erreichbar');
+}
+function streetRx(n){ // "Demminer Str." -> ^Demminer (Straße|Strasse|Str\.?)
+ let s=String(n).trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ s=s.replace(/(stra(ß|ss)e|str\\\.?)$/i,'(Straße|Strasse|Str\\.?)');
+ return '^'+s;
+}
+async function nominatim(q){
+ const r=await httpReq('GET','https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=de&q='+encodeURIComponent(q),{'Accept-Language':'de'});
+ if(r.status!==200)throw new Error('Suche fehlgeschlagen ('+r.status+')');
+ const j=JSON.parse(r.text);if(!j.length)return null;return {lat:+j[0].lat,lon:+j[0].lon,label:j[0].display_name};
+}
+// Ort suchen: "Straße A / Straße B, Stadt" -> Kreuzung über Overpass, sonst Nominatim
+async function geocode(q,near){
+ q=String(q||'').trim(); if(!q)return null;
+ const m=q.match(/^(.+?)\s*(?:\/|&|\bund\b|\bEcke\b|\bx\b)\s*(.+?)(?:,\s*(.+))?$/i);
+ if(m){
+  const a=m[1].trim(),b=m[2].trim(),city=(m[3]||'').trim();
+  let scope='';
+  if(city) scope=`area["name"="${city.replace(/"/g,'')}"]["boundary"="administrative"]->.c;\n`;
+  const sel=city?'(area.c)':(near?`(around:4000,${near.lat},${near.lon})`:'');
+  if(sel){
+   const qq=`[out:json][timeout:25];\n${scope}way${sel}["highway"]["name"~"${streetRx(a)}",i]->.a;\nway${sel}["highway"]["name"~"${streetRx(b)}",i]->.b;\nnode(w.a)->.na;node(w.b)->.nb;\nnode.na.nb;\nout 1;`;
+   try{const j=await overpass(qq);const n=(j.elements||[]).find(e=>e.type==='node'&&isFinite(e.lat)&&isFinite(e.lon));if(n)return {lat:n.lat,lon:n.lon,label:`${a} / ${b}`+(city?', '+city:'')};}catch(e){}
+  }
+  return await nominatim(a+(city?', '+city:''))||await nominatim(q);
+ }
+ return await nominatim(q);
+}
+// Gemini/Claude liest den Ort aus dem Screenshot
+async function aiLocate(im){
+ const sw=im.naturalWidth||im.width, sh=im.naturalHeight||im.height, sc=Math.min(1,1280/Math.max(sw,sh));
+ const c=document.createElement('canvas');c.width=Math.round(sw*sc);c.height=Math.round(sh*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+ const b64=c.toDataURL('image/jpeg',0.85).split(',')[1];
+ const prompt='Bestimme aus diesem Kartenausschnitt den Ort möglichst genau. Antworte nur mit JSON: {"streets":["…"],"city":"…","lat":null,"lon":null}. streets: die (max. 3) Straßennamen, die sich am nächsten an der Bildmitte kreuzen bzw. dort verlaufen, so geschrieben wie im Bild. city: Stadt/Gemeinde, falls aus Beschriftungen, Geschäftsnamen oder Ortskenntnis ableitbar. lat/lon nur, wenn Koordinaten im Bild stehen.';
+ aiCtrl=new AbortController();
+ let txt='';
+ if(aiProv()==='claude'){
+  const r=await aiPost('https://api.anthropic.com/v1/messages',{'content-type':'application/json','x-api-key':S.aiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+   JSON.stringify({model:S.aiModel||'claude-sonnet-5-5',max_tokens:600,messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},{type:'text',text:prompt}]}]}));
+  if(r.status!==200)throw new Error('KI-Fehler '+r.status+': '+errMsg(r.text));
+  txt=(JSON.parse(r.text).content||[]).filter(q=>q.type==='text').map(q=>q.text).join('');
+ } else {
+  let last=null;
+  for(const model of [S.gemModel||'gemini-3.8-flash',...GEM_FALLBACK.filter(m=>m!==(S.gemModel||'gemini-3.8-flash'))]){
+   const body={contents:[{role:'user',parts:[{inlineData:{mimeType:'image/jpeg',data:b64}},{text:prompt}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:2048}};
+   if(/^gemini-3/.test(model))body.generationConfig.thinkingConfig={thinkingLevel:'low'};
+   try{const r=await aiPost(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{'content-type':'application/json','x-goog-api-key':S.gemKey},JSON.stringify(body));
+    if(r.status===200){const j=JSON.parse(r.text);txt=(((j.candidates||[])[0]||{}).content||{parts:[]}).parts.filter(p=>p.text&&!p.thought).map(p=>p.text).join('');break;}
+    last=new Error('KI-Fehler '+r.status+': '+errMsg(r.text));if(r.status<500&&r.status!==429&&r.status!==404)break;}
+   catch(e){last=e;}
+  }
+  if(!txt&&last)throw last;
+ }
+ return parseJsonLoose(txt);
+}
+
+/* ---------- Kartenauswahl ---------- */
+const FRAME_AR=WW/WH;
+function openMapPicker(opts){
+ opts=opts||{};
+ if(typeof L==='undefined'){toast('Kartenmodul nicht geladen');return;}
+ const m=modal(`<div class="mp-top"><input id="mpQ" placeholder="Adresse oder Kreuzung, z. B. Demminer Str. / Zingel, Neubrandenburg" value="${esc(opts.query||'')}"><button id="mpGo" class="primary">Suchen</button><button id="mpGps" title="Mein Standort">📍</button></div>
+  <div class="mp-map"><div id="mpMap"></div><div id="mpFrame"><span>Skizzenbereich</span></div></div>
+  <div class="mp-bot"><label><input type="checkbox" id="mpPaths" ${S.osmPaths!==false?'checked':''}> Geh-/Radwege</label><label><input type="checkbox" id="mpBld" ${S.osmBld?'checked':''}> Gebäude</label><label><input type="checkbox" id="mpAlign" ${S.osmAlign?'checked':''}> Hauptstraße waagerecht</label>
+   <span style="flex:1"></span><button id="mpNo">Abbrechen</button><button id="mpOk" class="primary">Skizze erstellen</button></div>`,'mapsheet');
+ m.classList.add('full');
+ const start=opts.center||S.lastLoc||{lat:51.16,lon:10.45,z:6};
+ const map=L.map($('#mpMap',m),{zoomControl:true,attributionControl:true,rotate:false}).setView([start.lat,start.lon],start.z||18);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap-Mitwirkende'}).addTo(map);
+ const frame=$('#mpFrame',m), box=$('.mp-map',m);
+ function layoutFrame(){const W=box.clientWidth,H=box.clientHeight;let fw=Math.min(W*0.92,H*0.86*FRAME_AR);const fh=fw/FRAME_AR;Object.assign(frame.style,{width:fw+'px',height:fh+'px',left:(W-fw)/2+'px',top:(H-fh)/2+'px'});map.invalidateSize();}
+ setTimeout(layoutFrame,30); window.addEventListener('resize',layoutFrame);
+ m._onclose=()=>{window.removeEventListener('resize',layoutFrame);try{map.remove();}catch(e){}};
+ async function search(q){if(!q)return;busy(true,'Ort wird gesucht …');try{const r=await geocode(q,map.getCenter()&&{lat:map.getCenter().lat,lon:map.getCenter().lng});busy(false);if(!r||!isFinite(r.lat)||!isFinite(r.lon)){toast('Nichts gefunden – anders schreiben oder Karte verschieben');return;}map.setView([r.lat,r.lon],18);toast(r.label.split(',').slice(0,3).join(','));}catch(e){busy(false);toast(e.message||'Suche fehlgeschlagen');}}
+ $('#mpGo',m).onclick=()=>search($('#mpQ',m).value);
+ $('#mpQ',m).addEventListener('keydown',e=>{if(e.key==='Enter')search($('#mpQ',m).value);});
+ $('#mpGps',m).onclick=()=>{if(!navigator.geolocation){toast('Standort nicht verfügbar');return;}busy(true,'Standort wird bestimmt …');
+  navigator.geolocation.getCurrentPosition(p=>{busy(false);map.setView([p.coords.latitude,p.coords.longitude],18);},e=>{busy(false);toast('Standort nicht verfügbar – Berechtigung prüfen');},{enableHighAccuracy:true,timeout:15000});};
+ $('#mpNo',m).onclick=()=>closeModal(m);
+ $('#mpOk',m).onclick=async()=>{
+  const W=box.clientWidth,H=box.clientHeight,fw=frame.clientWidth,fh=frame.clientHeight;
+  if(map.getZoom()<15){toast('Bitte näher heranzoomen (Kreuzung/Straßenabschnitt)');return;}
+  const c=map.containerPointToLatLng([W/2,H/2]), l=map.containerPointToLatLng([(W-fw)/2,H/2]), r=map.containerPointToLatLng([(W+fw)/2,H/2]);
+  const frameM=map.distance(l,r);
+  S.osmPaths=$('#mpPaths',m).checked;S.osmBld=$('#mpBld',m).checked;S.osmAlign=$('#mpAlign',m).checked;S.lastLoc={lat:c.lat,lon:c.lng,z:map.getZoom()};saveSettings();
+  closeModal(m);
+  await runOsm({lat:c.lat,lon:c.lng},frameM,{paths:S.osmPaths,bld:S.osmBld,align:S.osmAlign});
+ };
+ if(opts.autoSearch&&opts.query) setTimeout(()=>search(opts.query),300);
+}
+async function runOsm(center,frameM,opts){
+ busy(true,'Kartendaten werden geladen (OpenStreetMap) …');
+ try{
+  const half=frameM*0.75/111320, halfLon=half/Math.cos(center.lat*Math.PI/180);
+  const bb=`${(center.lat-half).toFixed(6)},${(center.lon-halfLon).toFixed(6)},${(center.lat+half).toFixed(6)},${(center.lon+halfLon).toFixed(6)}`;
+  const q=`[out:json][timeout:30];
+(
+ way["highway"]["area"!="yes"](${bb});
+ node["highway"~"^(traffic_signals|crossing|stop|give_way)$"](${bb});
+ node["crossing"](${bb});
+ way["railway"~"^(tram|rail|light_rail)$"](${bb});
+ ${opts.bld?`way["building"](${bb});`:''}
+);
+out body geom qt;`;
+  const data=await overpass(q);
+  busy(true,'Skizze wird aufgebaut …');
+  const n=buildFromOsm(data,center,frameM,opts);
+  busy(false);
+  if(!n){toast('Keine Straßen in diesem Bereich gefunden');return;}
+  setTool('all'); fitView(); toast('Skizze aus Kartendaten erstellt – Ausschnitt anpassen, dann „Fertig“');
+ }catch(e){busy(false);
+  const m=modal(`<h3>Kartendaten nicht geladen</h3><p>${esc(e.message||e)}</p><div class="btnrow"><button id="oNo">Schließen</button><button id="oRe" class="primary">Erneut versuchen</button></div>`);
+  $('#oNo',m).onclick=()=>closeModal(m); $('#oRe',m).onclick=()=>{closeModal(m);runOsm(center,frameM,opts);};}
+}
+
+/* ---------- OSM -> Skizze ---------- */
+const HW_CLASS={motorway:'major',trunk:'major',primary:'major',secondary:'major',tertiary:'major',motorway_link:'major',trunk_link:'major',primary_link:'major',secondary_link:'major',tertiary_link:'major',
+ unclassified:'minor',residential:'minor',living_street:'minor',service:'minor',road:'minor',busway:'minor',
+ track:'path',cycleway:'path',footway:'path',path:'path',bridleway:'path',pedestrian:'path'};
+const LANE_W={motorway:3.6,trunk:3.5,primary:3.3,secondary:3.25,tertiary:3.1,motorway_link:3.5,trunk_link:3.4,primary_link:3.3,secondary_link:3.2,tertiary_link:3.1,unclassified:3.0,residential:2.9,living_street:2.75,service:2.8,road:3,busway:3.25};
+const PATH_W={track:3,cycleway:2,footway:1.8,path:1.6,bridleway:2,pedestrian:3};
+const TURN_OK=/^(left|slight_left|sharp_left|through|right|slight_right|sharp_right|reverse|merge_to_left|merge_to_right)$/;
+function buildFromOsm(data,center,frameM,opts){
+ const els=data.elements||[]; const lat0=center.lat, lon0=center.lon, kx=Math.cos(lat0*Math.PI/180)*111320, ky=110574;
+ const f=WW/frameM; // Welteinheiten pro Meter
+ const P=(lat,lon)=>({x:(lon-lon0)*kx,y:-(lat-lat0)*ky}); // Meter
+ const nodes={}; for(const e of els) if(e.type==='node') nodes[e.id]=e;
+ const ways=[];
+ for(const e of els){
+  if(e.type!=='way'||!e.geometry||e.geometry.length<2)continue;const t=e.tags||{};
+  if(t.highway){
+   const cls=HW_CLASS[t.highway]; if(!cls)continue;
+   if(t.tunnel&&t.tunnel!=='no')continue;
+   if(t.highway==='service'&&/^(parking_aisle|drive-through)$/.test(t.service||''))continue;
+   if(cls==='path'&&(!opts.paths||t.footway==='crossing'||t.cycleway==='crossing'))continue;
+   if(t.area==='yes')continue;
+   ways.push({id:e.id,t,cls,hw:t.highway,ids:e.nodes||[],m:e.geometry.map(g=>P(g.lat,g.lon))});
+  } else if(t.railway){ways.push({id:e.id,t,cls:'rail',ids:e.nodes||[],m:e.geometry.map(g=>P(g.lat,g.lon))});}
+  else if(t.building&&opts.bld){ways.push({id:e.id,t,cls:'bld',ids:[],m:e.geometry.map(g=>P(g.lat,g.lon))});}
+ }
+ const roads=ways.filter(w=>w.cls==='major'||w.cls==='minor');
+ if(!roads.length)return 0;
+ // Fahrstreifen & Breiten (Meter)
+ const num=v=>{const n=parseFloat(String(v||'').replace(',','.'));return isFinite(n)&&n>0?n:null;};
+ for(const w of roads){
+  const t=w.t; let ow=t.oneway==='yes'||t.oneway==='1'||t.oneway==='true'||/^(motorway|motorway_link)$/.test(w.hw)&&t.oneway!=='no'||t.junction==='roundabout'||t.junction==='circular';
+  if(t.oneway==='-1'){w.m.reverse();w.ids=w.ids.slice().reverse();ow=true;}
+  let n=num(t.lanes); let nF=num(t['lanes:forward']), nB=num(t['lanes:backward']);
+  if(ow){nF=n||(/^(motorway|trunk)$/.test(w.hw)?2:1);nB=0;}
+  else{ if(nF==null&&nB==null){const tot=n||(w.hw==='service'?1:2);if(tot===1){nF=1;nB=0;w.single=1;}else{nF=Math.ceil(tot/2);nB=tot-nF;}}
+   else{nF=nF||Math.max(1,(n||2)-(nB||0));nB=nB==null?Math.max(0,(n||nF+1)-nF):nB;} }
+  w.nF=Math.min(8,nF);w.nB=Math.min(8,nB);w.ow=ow;
+  const tot=w.nF+w.nB||1; let lw=LANE_W[w.hw]||3; const wd=num(t.width)||num(t['est_width']); if(wd&&wd>2&&wd<60)lw=wd/tot;
+  if(w.single)lw=Math.max(lw,3.4);
+  w.lw=lw; w.W=tot*lw; w.layer=(t.bridge&&t.bridge!=='no')?Math.max(1,parseInt(t.layer)||1):(parseInt(t.layer)||0);
+  w.marked=w.cls==='major'||t.lane_markings==='yes'||(t['lanes']&&+t.lanes>=2&&w.hw!=='service');
+  if(t.lane_markings==='no')w.marked=false;
+ }
+ // Ausrichtung
+ let theta=0;
+ if(opts.align){let sx=0,sy=0;for(const w of roads){const wt=w.cls==='major'?3:1;for(let i=1;i<w.m.length;i++){const dx=w.m[i].x-w.m[i-1].x,dy=w.m[i].y-w.m[i-1].y,Ln=Math.hypot(dx,dy);if(Ln>frameM)continue;const a=Math.atan2(dy,dx);sx+=wt*Ln*Math.cos(2*a);sy+=wt*Ln*Math.sin(2*a);}}if(sx||sy)theta=Math.atan2(sy,sx)/2;}
+ const rot=-theta, cr=Math.cos(rot), sr=Math.sin(rot);
+ const T=q=>pt({x:WW/2+f*(q.x*cr-q.y*sr),y:WH/2+f*(q.x*sr+q.y*cr)});
+ // Knoten-Grad (Kreuzungen) und maximale Breite je Knoten
+ const deg={}, maxW={};
+ for(const w of roads){w.ids.forEach((id,i)=>{const end=i===0||i===w.ids.length-1;deg[id]=(deg[id]||0)+(end?1:2);maxW[id]=Math.max(maxW[id]||0,w.W);});}
+ const isJ=id=>(deg[id]||0)>=3;
+ // in Welt-Einheiten
+ for(const w of ways){w.p=w.m.map(T);w.len=polyLen(w.p);w.s=[0];for(let i=1;i<w.p.length;i++)w.s.push(w.s[i-1]+dist(w.p[i-1],w.p[i]));}
+ const out=[], syms=[], texts=[]; const base={ai:1};
+ const sAtId=(w,id)=>{const i=w.ids.indexOf(id);return i<0?null:w.s[i];};
+ const flags={};
+ // Pfade (Geh-/Radwege, Feldwege)
+ for(const w of ways.filter(x=>x.cls==='path')){
+  out.push({type:'road',grp:0,layer:(w.t.bridge&&w.t.bridge!=='no')?1:(parseInt(w.t.layer)||0),pts:w.p,w:(PATH_W[w.hw]||2)*f,cw:Math.max(1,0.12*f),marks:[],decos:[],lock:1,...base});
+ }
+ for(const w of roads){
+  const W=w.W*f, lw=w.lw*f, dv=W/2-w.nF*lw; const marks=[], decos=[];
+  // Markierungen mit Aussparung an Kreuzungen
+  const gaps=[];
+  w.ids.forEach((id,i)=>{if(isJ(id)){const t=(maxW[id]/2+1.5)*f;gaps.push([w.s[i]-t,w.s[i]+t]);}});
+  const segs=(()=>{gaps.sort((a,b)=>a[0]-b[0]);let cur=0;const r=[];for(const [a,b] of gaps){if(a>cur)r.push([cur,a]);cur=Math.max(cur,b);}if(cur<w.len)r.push([cur,w.len]);return r.filter(([a,b])=>b-a>6*f);})();
+  const inner=isJ(w.ids[0])&&isJ(w.ids[w.ids.length-1])&&w.len<35*f; // Stück innerhalb der Kreuzung
+  const addMark=(off,style,width)=>{for(const [a,b] of segs){const sp=subPath(w.p,a,b);marks.push({style,w:width,pts:offP(sp,off)});}};
+  if(w.marked&&!inner){
+   if(w.nF&&w.nB){const tot=w.nF+w.nB;const solid=tot>=4||w.t.overtaking==='no';addMark(dv,solid?'solid':'dashed',Math.max(1.4,0.15*f));if(tot>=4)addMark(dv+0.35*f,'solid',Math.max(1.4,0.15*f));}
+   for(let k=1;k<w.nF;k++)addMark(dv+k*lw,'dashed',Math.max(1.3,0.13*f));
+   for(let k=1;k<w.nB;k++)addMark(dv-k*lw,'dashed',Math.max(1.3,0.13*f));
+  }
+  // Abbiegepfeile
+  const tl=(key,n,fwd)=>{const v=w.t[key];if(!v)return;const L=v.split('|');if(L.length!==n)return;
+   const d=Math.min(18*f,w.len*0.3); const s=fwd?w.len-d-((isJ(w.ids[w.ids.length-1]))?(maxW[w.ids[w.ids.length-1]]/2+1.5)*f:0):d+((isJ(w.ids[0]))?(maxW[w.ids[0]]/2+1.5)*f:0);
+   if(s<0||s>w.len)return; const c=pointAtS(w.p,s);
+   L.forEach((lv,i)=>{const kinds=lv.split(';').map(x=>x.trim()).filter(x=>TURN_OK.test(x));if(!kinds.length)return;
+    const off=fwd?dv+(i+0.5)*lw:dv-(i+0.5)*lw; const ang=c.ang+(fwd?0:Math.PI);
+    decos.push({kind:'turn',turn:kinds.join(';'),x:c.x-Math.sin(c.ang)*off,y:c.y+Math.cos(c.ang)*off,ang,len:Math.min(5*f,lw*1.6),wid:lw*0.8});flags.turn=1;});};
+  if(w.ow)tl('turn:lanes',w.nF,true); else {tl('turn:lanes:forward',w.nF,true);tl('turn:lanes:backward',w.nB,false);}
+  // Knoten auf dieser Straße: Ampeln, Überwege, Haltelinien
+  w.ids.forEach((id,i)=>{const nd=nodes[id];if(!nd||!nd.tags)return;const t=nd.tags;const c=pointAtS(w.p,w.s[i]);
+   const isX=t.highway==='crossing'||t.crossing||t['crossing:markings'];
+   if(isX&&!isJ(id)){const kind=(t.crossing==='traffic_signals'||t['crossing:signals']==='yes'||t.highway==='traffic_signals')?'furt':(/^(zebra|marked|uncontrolled)$/.test(t.crossing||'')||t.crossing_ref==='zebra'||/zebra|yes/.test(t['crossing:markings']||''))?'zebra':(t.crossing==='unmarked'?null:'furt');
+    if(kind){decos.push({kind,x:c.x,y:c.y,ang:c.ang,len:(kind==='zebra'?3:2.5)*f,wid:W,sw:0.5*f});flags[kind]=1;}}
+   if(t.highway==='traffic_signals'){
+    const dir=t['traffic_signals:direction']||t.direction;
+    const sides=w.ow?[1]:dir==='backward'?[-1]:dir==='forward'?[1]:[1,-1];
+    if(!isJ(id)){for(const sg of sides){const off=sg>0?W/2+1.2*f:-(W/2+1.2*f);
+      syms.push({type:'sym',kind:'lsa',x:c.x-Math.sin(c.ang)*off,y:c.y+Math.cos(c.ang)*off,rot:c.ang+(sg>0?0:Math.PI)+Math.PI/2,s:clamp(0.8*f/8,0.6,2.2),...base});
+      if(t.highway==='traffic_signals'){const a=sg>0?dv:-W/2,b=sg>0?W/2:dv;const s0=w.s[i]-sg*0.6*f;const q=pointAtS(w.p,clamp(s0,0,w.len));marks.push({style:'solid',w:Math.max(2.5,0.4*f),pts:[{x:q.x-Math.sin(q.ang)*a,y:q.y+Math.cos(q.ang)*a},{x:q.x-Math.sin(q.ang)*b,y:q.y+Math.cos(q.ang)*b}].map(pt)});}}}
+   }
+   if(t.highway==='stop'||t.highway==='give_way'){const off=W/2+1.2*f;syms.push({type:'sym',kind:t.highway==='stop'?'vz206':'vz205',x:c.x-Math.sin(c.ang)*off,y:c.y+Math.cos(c.ang)*off,rot:0,s:clamp(0.9*f/12,0.6,2),...base});}
+  });
+  // Ampel direkt am Kreuzungsknoten: an jede zuführende Fahrbahn setzen
+  [0,w.ids.length-1].forEach(i=>{const id=w.ids[i];const nd=nodes[id];if(!nd||!nd.tags||nd.tags.highway!=='traffic_signals'||!isJ(id))return;
+   const inc=i===w.ids.length-1?1:-1; // Fahrtrichtung zum Knoten
+   if(w.ow&&inc<0)return;
+   const back=(maxW[id]/2+2)*f; const s=i===0?back:w.len-back; if(s<0||s>w.len)return;const c=pointAtS(w.p,s);
+   const off=inc>0?W/2+1.2*f:-(W/2+1.2*f);
+   syms.push({type:'sym',kind:'lsa',x:c.x-Math.sin(c.ang)*off,y:c.y+Math.cos(c.ang)*off,rot:c.ang+(inc>0?0:Math.PI)+Math.PI/2,s:clamp(0.8*f/8,0.6,2.2),...base});});
+  out.push({type:'road',grp:1,layer:w.layer,pts:w.p,w:W,cw:Math.max(1.4,0.16*f),marks,decos,lock:1,...base});
+  w.Wworld=W;
+ }
+ // Schienen
+ for(const w of ways.filter(x=>x.cls==='rail')){const g=1.435*f/2;out.push({type:'road',grp:2,layer:(w.t.bridge&&w.t.bridge!=='no')?1:(parseInt(w.t.layer)||0),pts:w.p,w:0,cw:0,marks:[{style:'solid',w:Math.max(1,0.1*f),pts:offP(w.p,g)},{style:'solid',w:Math.max(1,0.1*f),pts:offP(w.p,-g)}],decos:[],lock:1,...base});flags[w.t.railway==='tram'?'tram':'rail']=1;}
+ // Gebäude
+ for(const w of ways.filter(x=>x.cls==='bld'))out.push({type:'line',style:'solid',color:'#777777',w:1.3,pts:w.p,ai:1,lock:1});
+ // Straßennamen (je Name einmal, am längsten sichtbaren Stück)
+ const byName={};
+ for(const w of roads){const nm=w.t.name||w.t.ref;if(!nm)continue;const [v0,v1]=visRange(w.p,w.len);const vl=v1-v0;if(vl<60)continue;if(!byName[nm]||byName[nm].vl<vl)byName[nm]={w,v0,vl};}
+ for(const [nm,{w,v0,vl}] of Object.entries(byName)){const c=pointAtS(w.p,v0+vl*0.5);let ang=normAng(c.ang);if(ang>Math.PI/2)ang-=Math.PI;if(ang<-Math.PI/2)ang+=Math.PI;
+  const off=w.Wworld/2+16; texts.push({type:'text',text:nm,x:c.x-Math.sin(c.ang)*off,y:c.y+Math.cos(c.ang)*off,rot:ang,s:1,size:18,bold:true,color:'#111111',...base});}
+ for(const o of texts){ctx.save();ctx.font=`bold ${o.size}px Roboto, Arial, sans-serif`;const tw=ctx.measureText(o.text).width;ctx.restore();const hx=Math.abs(Math.cos(o.rot))*tw/2+Math.abs(Math.sin(o.rot))*o.size/2+8,hy=Math.abs(Math.sin(o.rot))*tw/2+Math.abs(Math.cos(o.rot))*o.size/2+8;o.x=clamp(o.x,hx,WW-hx);o.y=clamp(o.y,hy,WH-hy);}
+ // doppelte Ampeln zusammenfassen
+ const sy2=[];for(const s of syms){if(!sy2.some(q=>q.kind===s.kind&&dist(q,s)<1.5*f))sy2.push(s);}
+ doc.meta.northRot=rot;
+ begin(true);
+ doc.objs=[...out,...sy2,...doc.objs.filter(o=>!o.ai),...texts];
+ bgCanvas=null; doc.bgm=null;
+ doc.meta.scale=f; doc.meta.osm=1; doc.meta.osmFlags=flags;
+ sel=null; commit(true); updateProps(); updateTitle(); render();
+ return roads.length;
+}
+
+/* ---------- Zeichnen der Straßenobjekte ---------- */
+function turnGlyph(c,kinds,len,wid){
+ // lokal: Fahrtrichtung +x, rechts = +y
+ const L=len, hw=wid/2, hs=Math.min(L*0.28,hw*0.9);
+ c.lineWidth=Math.max(1.2,L*0.09); c.lineCap='round'; c.lineJoin='round';
+ const head=(x,y,a)=>{c.save();c.translate(x,y);c.rotate(a);c.beginPath();c.moveTo(0,0);c.lineTo(-hs,-hs*0.6);c.lineTo(-hs,hs*0.6);c.closePath();c.fill();c.restore();};
+ const ks=kinds.split(';');
+ c.beginPath(); c.moveTo(-L/2,0); c.lineTo(0,0); c.stroke();
+ for(const k of ks){
+  if(k==='through'){c.beginPath();c.moveTo(0,0);c.lineTo(L/2-hs*0.6,0);c.stroke();head(L/2,0,0);}
+  else if(/left|right/.test(k)&&!/merge/.test(k)){const sg=/left/.test(k)?-1:1;const ex=/slight/.test(k)?L*0.42:L*0.12, ey=sg*Math.min(hw*0.95,L*(/slight/.test(k)?0.3:0.42));
+   c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(ex*0.9,0,ex,ey*0.8);c.stroke();head(ex,ey,Math.atan2(ey*0.2+sg*0.001,ex*0.1+0.001)*0+(/slight/.test(k)?sg*0.6:sg*Math.PI/2));}
+  else if(/merge_to_(left|right)/.test(k)){const sg=/left/.test(k)?-1:1;c.beginPath();c.moveTo(0,0);c.lineTo(L*0.35,sg*hw*0.7);c.stroke();head(L*0.42,sg*hw*0.82,sg*0.9);}
+  else if(k==='reverse'){c.beginPath();c.moveTo(0,0);c.arc(0,-hw*0.35,hw*0.35,Math.PI/2,-Math.PI/2,true);c.lineTo(-L*0.25,-hw*0.7);c.stroke();head(-L*0.3,-hw*0.7,Math.PI);}
+ }
+}
+function drawDeco(c,d){
+ c.save(); c.translate(d.x,d.y); c.rotate(d.ang); c.fillStyle='#111'; c.strokeStyle='#111';
+ if(d.kind==='turn') turnGlyph(c,d.turn,d.len,d.wid);
+ else if(d.kind==='zebra'){const sw=d.sw||d.len*0.17;const n=Math.max(3,Math.floor(d.wid/(sw*2)));const st=d.wid/n;for(let i=0;i<n;i++){c.fillRect(-d.len/2,-d.wid/2+i*st+(st-sw)/2,d.len,sw);}}
+ else if(d.kind==='furt'){c.setLineDash([d.len*0.35,d.len*0.25]);c.lineWidth=Math.max(1.4,d.len*0.12);for(const x of [-d.len/2,d.len/2]){c.beginPath();c.moveTo(x,-d.wid/2);c.lineTo(x,d.wid/2);c.stroke();}}
+ c.restore();
+}
+function drawRoads(c,roads){
+ const layers=[...new Set(roads.map(r=>r.layer||0))].sort((a,b)=>a-b);
+ c.save(); c.lineCap='round'; c.lineJoin='round'; c.setLineDash([]);
+ for(const ly of layers){
+  const inL=roads.filter(r=>(r.layer||0)===ly);
+  for(const g of [0,1]){
+   const rs=inL.filter(r=>r.grp===g&&r.w>0);
+   c.strokeStyle='#111';
+   for(const r of rs){tracePath(c,r.pts,false);c.lineWidth=r.w+2*r.cw*(ly>0?1.7:1);c.stroke();}
+   c.strokeStyle='#fff';
+   for(const r of rs){tracePath(c,r.pts,false);c.lineWidth=r.w;c.stroke();}
+  }
+  for(const r of inL){for(const mk of (r.marks||[]))drawLine(c,{style:mk.style,w:mk.w,color:'#111111',pts:mk.pts});for(const d of (r.decos||[]))drawDeco(c,d);}
+ }
+ c.restore();
+}
+
+/* ================= Straßenvorlagen ================= */
+function arcPts(cx,cy,r,a0,a1){const p=[];const n=Math.max(6,Math.round(Math.abs(a1-a0)/(Math.PI/36)));for(let i=0;i<=n;i++){const a=a0+(a1-a0)*i/n;p.push(pt({x:cx+Math.cos(a)*r,y:cy+Math.sin(a)*r}));}return p;}
+const L_=(pts,style)=>({type:'line',style:style||'curb',color:'#111111',w:2.5,pts:pts.map(pt)});
+const TPL={
+ gerade:{name:'Gerade Straße',make(){const y=500,h=120;return [L_([{x:0,y:y-h},{x:WW,y:y-h}]),L_([{x:0,y:y+h},{x:WW,y:y+h}]),L_([{x:0,y},{x:WW,y}],'dashed')];}},
+ kreuzung:{name:'Kreuzung',make(){const cx=900,cy=500,hw=110,vw=100,r=60,o=[];
+  o.push(L_([{x:0,y:cy-hw},{x:cx-vw-r,y:cy-hw},...arcPts(cx-vw-r,cy-hw-r,r,Math.PI/2,0),{x:cx-vw,y:0}]));
+  o.push(L_([{x:WW,y:cy-hw},{x:cx+vw+r,y:cy-hw},...arcPts(cx+vw+r,cy-hw-r,r,Math.PI/2,Math.PI),{x:cx+vw,y:0}]));
+  o.push(L_([{x:0,y:cy+hw},{x:cx-vw-r,y:cy+hw},...arcPts(cx-vw-r,cy+hw+r,r,-Math.PI/2,0),{x:cx-vw,y:WH}]));
+  o.push(L_([{x:WW,y:cy+hw},{x:cx+vw+r,y:cy+hw},...arcPts(cx+vw+r,cy+hw+r,r,-Math.PI/2,-Math.PI),{x:cx+vw,y:WH}]));
+  o.push(L_([{x:0,y:cy},{x:cx-vw-r,y:cy}],'dashed'),L_([{x:cx+vw+r,y:cy},{x:WW,y:cy}],'dashed'),L_([{x:cx,y:0},{x:cx,y:cy-hw-r}],'dashed'),L_([{x:cx,y:cy+hw+r},{x:cx,y:WH}],'dashed'));return o;}},
+ einmuendung:{name:'Einmündung (T)',make(){const cx=900,cy=420,hw=110,vw=100,r=60,o=[];
+  o.push(L_([{x:0,y:cy-hw},{x:WW,y:cy-hw}]));
+  o.push(L_([{x:0,y:cy+hw},{x:cx-vw-r,y:cy+hw},...arcPts(cx-vw-r,cy+hw+r,r,-Math.PI/2,0),{x:cx-vw,y:WH}]));
+  o.push(L_([{x:WW,y:cy+hw},{x:cx+vw+r,y:cy+hw},...arcPts(cx+vw+r,cy+hw+r,r,-Math.PI/2,-Math.PI),{x:cx+vw,y:WH}]));
+  o.push(L_([{x:0,y:cy},{x:WW,y:cy}],'dashed'),L_([{x:cx,y:cy+hw+r},{x:cx,y:WH}],'dashed'));return o;}},
+ kurve:{name:'Kurve',make(){const o=[];
+  o.push(L_([{x:0,y:290},{x:900,y:290},...arcPts(900,700,410,-Math.PI/2,0),{x:1310,y:WH}]));
+  o.push(L_([{x:0,y:510},{x:900,y:510},...arcPts(900,700,190,-Math.PI/2,0),{x:1090,y:WH}]));
+  o.push(L_([{x:0,y:400},{x:900,y:400},...arcPts(900,700,300,-Math.PI/2,0),{x:1200,y:WH}],'dashed'));return o;}},
+ kreisel:{name:'Kreisverkehr',make(){const cx=900,cy=500,o=[];
+  o.push(L_(arcPts(cx,cy,90,0,Math.PI*2)));
+  const R=230,w=95;const legs=[0,Math.PI/2,Math.PI,-Math.PI/2];
+  const outer=[];legs.forEach((a,i)=>{const da=Math.asin(w/R);const a1=a+da,a2=legs[(i+1)%4]-da+(i===3?Math.PI*2:0);o.push(L_(arcPts(cx,cy,R,a1,a2)));
+   const ex=Math.cos(a),ey=Math.sin(a),nx=-ey,ny=ex;const far=1200;
+   o.push(L_([{x:cx+ex*R*Math.cos(da)+nx*w,y:cy+ey*R*Math.cos(da)+ny*w},{x:cx+ex*far+nx*w,y:cy+ey*far+ny*w}]));
+   o.push(L_([{x:cx+ex*R*Math.cos(da)-nx*w,y:cy+ey*R*Math.cos(da)-ny*w},{x:cx+ex*far-nx*w,y:cy+ey*far-ny*w}]));});
+  return o;}},
+};
+function openTemplates(){
+ const m=modal(`<h3>Straßenvorlage einfügen</h3><p class="muted">Fügt Fahrbahnränder als bearbeitbare Linien ein.</p><div class="menu">${Object.entries(TPL).map(([k,t])=>`<button data-k="${k}">${t.name}</button>`).join('')}</div><div class="btnrow"><button id="tNo">Abbrechen</button></div>`);
+ m.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{closeModal(m);edit(()=>{doc.objs.unshift(...TPL[b.dataset.k].make());});toast('Vorlage eingefügt');});
+ $('#tNo',m).onclick=()=>closeModal(m);
+}
+
+/* ================= Seite / PDF ================= */
+function legendItems(){
+ const it=[];
+ doc.parts.forEach(p=>it.push({k:'veh',p,text:`${pno(p)} – ${p.desc||kindName(p)}`}));
+ const seen=new Set();
+ for(const k of Object.keys(SYM)) if(doc.objs.some(o=>o.type==='sym'&&o.kind===k)){it.push({k:'sym',s:k,text:SYM[k].name});seen.add(SYM[k].name);}
+ for(const [k,v] of Object.entries(LST)) if(v.legend&&!seen.has(v.legend)&&doc.objs.some(o=>o.type==='line'&&o.style===k)){it.push({k:'line',st:k,text:v.legend});seen.add(v.legend);}
+ if(typeof doc.meta.northRot==='number'&&!seen.has(SYM.nord.name)){it.push({k:'sym',s:'nord',text:SYM.nord.name});seen.add(SYM.nord.name);}
+ const dk=new Set();for(const o of doc.objs)if(o.type==='road')for(const d of (o.decos||[]))dk.add(d.kind);
+ if(dk.has('zebra'))it.push({k:'deco',d:{kind:'zebra'},text:'Fußgängerüberweg'});
+ if(dk.has('furt'))it.push({k:'deco',d:{kind:'furt'},text:'Fußgängerfurt (LSA)'});
+ if(dk.has('turn'))it.push({k:'deco',d:{kind:'turn',turn:'through;right'},text:'Fahrstreifen mit Richtungspfeil'});
+ if(doc.objs.some(o=>o.type==='road'&&o.grp===2))it.push({k:'line',st:'rails',text:'Gleise'});
+ if(doc.objs.some(o=>o.type==='dim')) it.push({k:'dim',text:'Bemaßung (Meter)'});
+ return it;
+}
+function legendIcon(c,it,x,y,w,h){
+ c.save(); c.beginPath(); c.rect(x,y,w,h); c.clip(); c.translate(x+w/2,y+h/2);
+ if(it.k==='veh'){const v=VEH[it.p.kind];const sc=Math.min(w*0.92/v.L,h*0.85/v.B);c.scale(sc,sc);drawVehShape(c,it.p.kind,it.p.color);}
+ else if(it.k==='sym'){const s=SYM[it.s];const sc=Math.min(w*0.85/s.w,h*0.85/s.h);c.scale(sc,sc);s.draw(c);}
+ else if(it.k==='deco'){const d=it.d;const sc=Math.min(w,h)/40;c.scale(sc,sc);c.fillStyle='#111';c.strokeStyle='#111';
+  if(d.kind==='turn'){c.rotate(-Math.PI/2);turnGlyph(c,d.turn,34,24);}else drawDeco(c,{...d,x:0,y:0,ang:0,len:d.kind==='zebra'?14:12,wid:34});}
+ else if(it.k==='line'&&it.st==='rails'){const sc=0.16;c.scale(sc,sc);const L2=w/sc/2-3;for(const y of [-5,5]){c.beginPath();c.moveTo(-L2,y);c.lineTo(L2,y);c.lineWidth=2;c.strokeStyle='#111';c.stroke();}}
+ else if(it.k==='line'){const sc=0.16;c.scale(sc,sc);const L=w/sc/2-3;drawLine(c,{style:it.st,w:2.5,color:'#111111',pts:[{x:-L,y:0},{x:L,y:0}]});}
+ else if(it.k==='dim'){const sc=0.16;c.scale(sc,sc);const L=w/sc/2-6;drawDim(c,{a:{x:-L,y:12},b:{x:L,y:12},value:'5'});}
+ c.restore();
+}
+function wrap(c,t,maxW,maxLines){const words=String(t).split(/\s+/);const lines=[];let cur='';for(const wd of words){const tt=cur?cur+' '+wd:wd;if(c.measureText(tt).width<=maxW||!cur)cur=tt;else{lines.push(cur);cur=wd;}}if(cur)lines.push(cur);
+ if(lines.length>maxLines){lines.length=maxLines;let l=lines[maxLines-1];while(l.length>1&&c.measureText(l+'…').width>maxW)l=l.slice(0,-1);lines[maxLines-1]=l+'…';}
+ return lines.map(l=>{if(c.measureText(l).width<=maxW)return l;while(l.length>1&&c.measureText(l+'…').width>maxW)l=l.slice(0,-1);return l+'…';});}
+function fitFont(c,t,maxW,size,weight,min){let s=size;c.font=`${weight} ${s}px Roboto, Arial, sans-serif`;while(s>min&&c.measureText(t).width>maxW){s-=0.1;c.font=`${weight} ${s}px Roboto, Arial, sans-serif`;}}
+function renderPage(k){
+ const PW=297,PH=210,M=8; const cvs=document.createElement('canvas'); cvs.width=Math.round(PW*k); cvs.height=Math.round(PH*k);
+ const c=cvs.getContext('2d'); c.fillStyle='#fff'; c.fillRect(0,0,cvs.width,cvs.height); c.scale(k,k);
+ c.textBaseline='alphabetic'; c.fillStyle='#111'; c.strokeStyle='#111';
+ const X=M,Y=M,W=PW-2*M, HH=26; const meta=doc.meta;
+ // Kopf
+ const c1=W*0.33,c2=W*0.36,c3=W-c1-c2;
+ c.lineWidth=0.6; c.strokeRect(X,Y,W,HH); c.beginPath(); c.moveTo(X+c1,Y); c.lineTo(X+c1,Y+HH); c.moveTo(X+c1+c2,Y); c.lineTo(X+c1+c2,Y+HH); c.stroke();
+ const rowsW=(x0,cw,arr)=>{arr.forEach(([lab,val],i)=>{const y=Y+7.5+i*7;const t=`${lab}: ${val||''}`;fitFont(c,t,cw-5,3.6,'bold',2.2);c.textAlign='left';c.fillText(t,x0+2.5,y);});};
+ rowsW(X,c1,[['Dienststelle',meta.dst],['Unfallort',meta.ort],['Unfallzeit',fmtDate(meta.zeit)]]);
+ rowsW(X+c1+c2,c3,[['Gefertigt am',fmtDate(meta.am)],['Gefertigt von',meta.von],['Vorgangsnummer',meta.vg]]);
+ c.textAlign='center'; c.font='bold 9.5px Roboto, Arial, sans-serif'; c.fillText('Unfallskizze',X+c1+c2/2,Y+13);
+ fitFont(c,'Skizze ist nicht maßstabsgerecht, alle angegebenen Maße erfolgen in Meter',c2-4,2.7,'normal',1.8); c.fillText('Skizze ist nicht maßstabsgerecht, alle angegebenen Maße erfolgen in Meter',X+c1+c2/2,Y+21);
+ // Legende
+ const items=legendItems(); const cols=4, rowH=10; const nRows=Math.max(1,Math.ceil(items.length/cols)); const LH=nRows*rowH; const LY=PH-M-LH; const labW=30; const cellW=(W-labW)/cols;
+ c.lineWidth=0.6; c.strokeStyle='#111'; c.strokeRect(X,LY,W,LH); c.beginPath(); c.moveTo(X+labW,LY); c.lineTo(X+labW,LY+LH);
+ for(let i=1;i<cols;i++){c.moveTo(X+labW+i*cellW,LY);c.lineTo(X+labW+i*cellW,LY+LH);} for(let r=1;r<nRows;r++){c.moveTo(X+labW,LY+r*rowH);c.lineTo(X+W,LY+r*rowH);} c.stroke();
+ c.textAlign='center'; c.font='bold 5px Roboto, Arial, sans-serif'; c.fillStyle='#111'; c.fillText('Legende',X+labW/2,LY+LH/2+1.8);
+ items.forEach((it,i)=>{const r=Math.floor(i/cols),cc=i%cols;const cx=X+labW+cc*cellW,cy=LY+r*rowH;legendIcon(c,it,cx+1.5,cy+1.2,15,rowH-2.4);
+  c.font='600 3.1px Roboto, Arial, sans-serif';c.textAlign='left';c.fillStyle='#111';const lines=wrap(c,it.text,cellW-20,2);const y0=cy+rowH/2+1.1-(lines.length-1)*1.8;lines.forEach((l,j)=>c.fillText(l,cx+18,y0+j*3.6));});
+ // Skizze
+ const SY=Y+HH, SH=LY-SY, SX=X, SW=W;
+ const f=Math.min((SW-1.2)/WW,(SH-1.2)/WH); const ox=SX+(SW-WW*f)/2, oy=SY+(SH-WH*f)/2;
+ c.save(); c.beginPath(); c.rect(SX+0.3,SY+0.3,SW-0.6,SH-0.6); c.clip(); c.translate(ox,oy); c.scale(f,f); drawWorld(c); c.restore();
+ if(doc.meta.osm){c.font='2.1px Roboto, Arial, sans-serif';c.textAlign='right';const t='Kartengrundlage: © OpenStreetMap-Mitwirkende (ODbL)';const tw=c.measureText(t).width;c.fillStyle='rgba(255,255,255,.85)';c.fillRect(SX+SW-tw-2.6,SY+SH-3.6,tw+2,3);c.fillStyle='#444';c.fillText(t,SX+SW-1.6,SY+SH-1.3);}
+ c.strokeStyle='#d32020'; c.lineWidth=0.7; c.strokeRect(SX,SY,SW,SH);
+ c.strokeStyle='#111'; c.lineWidth=0.6; c.strokeRect(X,Y,W,PH-2*M);
+ return cvs;
+}
+function hex4(n){return n.toString(16).toUpperCase().padStart(4,'0');}
+function pdfStr(s){let h='FEFF';for(const ch of String(s)){let cp=ch.codePointAt(0);if(cp>0xffff){cp-=0x10000;h+=hex4(0xD800+(cp>>10))+hex4(0xDC00+(cp&0x3ff));}else h+=hex4(cp);}return '<'+h+'>';}
+async function makePdf(){
+ const page=renderPage(10); const w=page.width,h=page.height;
+ let img,filter;
+ if(typeof CompressionStream!=='undefined'){
+  const d=page.getContext('2d').getImageData(0,0,w,h).data; const rgb=new Uint8Array(w*h*3);
+  for(let i=0,j=0;i<d.length;i+=4){rgb[j++]=d[i];rgb[j++]=d[i+1];rgb[j++]=d[i+2];}
+  const st=new Blob([rgb]).stream().pipeThrough(new CompressionStream('deflate'));
+  img=new Uint8Array(await new Response(st).arrayBuffer()); filter='/FlateDecode';
+ } else {const b=await new Promise(r=>page.toBlob(r,'image/jpeg',0.92));img=new Uint8Array(await b.arrayBuffer());filter='/DCTDecode';}
+ const enc=new TextEncoder(); const chunks=[]; let off=0; const offs=[];
+ const put=x=>{const b=typeof x==='string'?enc.encode(x):x;chunks.push(b);off+=b.length;};
+ put('%PDF-1.4\n'); put(new Uint8Array([37,226,227,207,211,10]));
+ const obj=(n,s)=>{offs[n]=off;put(`${n} 0 obj\n${s}\nendobj\n`);};
+ obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+ obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+ obj(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 841.89 595.28] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>');
+ const cs='q\n841.89 0 0 595.28 0 0 cm\n/Im0 Do\nQ\n'; obj(4,`<< /Length ${cs.length} >>\nstream\n${cs}endstream`);
+ offs[5]=off; put(`5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter ${filter} /Length ${img.length} >>\nstream\n`); put(img); put('\nendstream\nendobj\n');
+ const now=new Date(),p2=n=>String(n).padStart(2,'0');
+ obj(6,`<< /Title ${pdfStr('Unfallskizze '+(doc.meta.vg||''))} /Author ${pdfStr(doc.meta.von||'')} /Subject ${pdfStr([doc.meta.ort,fmtDate(doc.meta.zeit)].filter(Boolean).join(', '))} /Creator (Unfallskizze App) /CreationDate (D:${now.getFullYear()}${p2(now.getMonth()+1)}${p2(now.getDate())}${p2(now.getHours())}${p2(now.getMinutes())}${p2(now.getSeconds())}) >>`);
+ const xo=off; let x='xref\n0 7\n0000000000 65535 f \n'; for(let i=1;i<=6;i++) x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+ put(x+`trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xo}\n%%EOF\n`);
+ return {blob:new Blob(chunks,{type:'application/pdf'}),page};
+}
+function fileBase(){const m=doc.meta;const vg=(m.vg||'ohne-Vorgangsnr').replace(/[^A-Za-z0-9äöüÄÖÜß_-]+/g,'-');return `Unfallskizze_${vg}_${(m.am||todayISO())}`;}
+function blobToB64(b){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=rej;r.readAsDataURL(b);});}
+async function nativeSend(blob,name,mime,action){const b64=await blobToB64(blob);const A=window.AndroidBridge;A.begin();const CH=1<<20;for(let i=0;i<b64.length;i+=CH)A.append(b64.slice(i,i+CH));A[action](name,mime);}
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);}
+async function shareBlob(blob,name,mime){
+ if(NATIVE) return nativeSend(blob,name,mime,'share');
+ const f=new File([blob],name,{type:mime});
+ if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name});return;}catch(e){if(e&&e.name==='AbortError')return;}}
+ download(blob,name);
+}
+async function saveBlob(blob,name,mime){if(NATIVE)return nativeSend(blob,name,mime,'save');download(blob,name);}
+async function openPdf(){
+ if(!doc.meta.vg||!doc.meta.von){toast('Hinweis: Vorgangsnummer / Sachbearbeiter fehlen noch (Daten)');}
+ sel=null;updateProps();busy(true,'PDF wird erstellt …');
+ let res; try{res=await makePdf();}catch(e){busy(false);toast('PDF konnte nicht erstellt werden');console.error(e);return;}
+ busy(false);
+ const name=fileBase()+'.pdf';
+ const m=modal(`<h3>PDF-Vorschau (A4 quer)</h3><div class="pv" id="pPv"></div><p class="muted">${esc(name)} · ${(res.blob.size/1024/1024).toFixed(1)} MB</p><div class="btnrow"><button id="xClose">Schließen</button><button id="xSave">Speichern</button><button id="xShare" class="primary">Teilen</button></div>`,'wide');
+ const pc=document.createElement('canvas');pc.width=1188;pc.height=840;pc.getContext('2d').drawImage(res.page,0,0,1188,840);$('#pPv',m).appendChild(pc);
+ $('#xClose',m).onclick=()=>closeModal(m);
+ $('#xShare',m).onclick=()=>shareBlob(res.blob,name,'application/pdf').catch(()=>toast('Teilen fehlgeschlagen'));
+ $('#xSave',m).onclick=()=>saveBlob(res.blob,name,'application/pdf').catch(()=>toast('Speichern fehlgeschlagen'));
+}
+
+/* ================= Automatische Updates ================= */
+const WEB_BUILD=13, WEB_VERSION='1.11';
+const UPD_DEFAULT='https://totestierux.github.io/unfallskizze/';
+const updBase=()=>{let u=(S.updUrl||UPD_DEFAULT).trim();if(!u)return '';if(!/^https:\/\//i.test(u))u='https://'+u.replace(/^http:\/\//i,'');return u.replace(/\/+$/,'')+'/';};
+async function checkUpdates(manual){
+ if(!NATIVE){if(manual)toast('Die Web-App aktualisiert sich automatisch beim Start');return;}
+ const base=updBase(); if(!base){if(manual)openUpdateSettings();return;}
+ let j;
+ try{const r=await httpReq('GET',base+'version.json?t='+Date.now(),{});if(r.status!==200)throw new Error('HTTP '+r.status);j=JSON.parse(r.text);}
+ catch(e){if(manual)toast('Update-Prüfung fehlgeschlagen: '+(e.message||e));return;}
+ S.updLast=Date.now();saveSettings();
+ const nv=window.AndroidBridge.nativeVersionCode?window.AndroidBridge.nativeVersionCode():0;
+ if(j.apk&&j.apk.versionCode>nv){
+  const m=modal(`<h3>App-Update ${esc(j.apk.versionName||'')}</h3><p>${esc(j.apk.notes||'Eine neue Version der App ist verfügbar.')}</p><p class="muted">Android fragt danach einmal „Installieren?“ – Skizzen bleiben erhalten.</p><div id="uProg" class="muted"></div><div class="btnrow"><button id="uNo">Später</button><button id="uOk" class="primary">Jetzt aktualisieren</button></div>`);
+  $('#uNo',m).onclick=()=>closeModal(m);
+  $('#uOk',m).onclick=()=>{$('#uOk',m).disabled=true;$('#uProg',m).textContent='Wird geladen …';
+   window.__updProgress=p=>{const e=$('#uProg',m);if(e)e.textContent='Wird geladen … '+p+' %';};
+   window.__updDone=(ok,msg)=>{if(ok)closeModal(m);else{const e=$('#uProg',m);if(e)e.textContent='Fehlgeschlagen: '+msg;$('#uOk',m).disabled=false;}};
+   persist();window.AndroidBridge.installApk(new URL(j.apk.file||'Unfallskizze.apk',base).href);};
+  return;
+ }
+ const w=j.web||{};
+ if(w.build>WEB_BUILD&&(!w.minNative||nv>=w.minNative)&&window.AndroidBridge.saveWebFile){
+  try{for(const f of (w.files||['index.html'])){const r=await httpReq('GET',base+f+'?v='+w.build,{});if(r.status!==200||!r.text)throw new Error(f);if(!window.AndroidBridge.saveWebFile(f,r.text))throw new Error('Speichern '+f);}
+   if(!window.AndroidBridge.commitWeb())throw new Error('Übernehmen');
+   await persist();
+   const m=modal(`<h3>Update ${esc(w.version||'')} geladen</h3><p>${esc(w.notes||'Neue Funktionen und Verbesserungen.')}</p><div class="btnrow"><button id="uLater">Beim nächsten Start</button><button id="uNow" class="primary">Jetzt neu laden</button></div>`);
+   $('#uLater',m).onclick=()=>closeModal(m);$('#uNow',m).onclick=()=>{closeModal(m);window.AndroidBridge.reload();};
+  }catch(e){if(manual)toast('Update fehlgeschlagen: '+(e.message||e));}
+  return;
+ }
+ if(manual)toast('Die App ist aktuell ('+WEB_VERSION+')');
+}
+function openUpdateSettings(){
+ const nv=NATIVE&&window.AndroidBridge.nativeVersionCode?window.AndroidBridge.nativeVersionCode():'–';
+ const m=modal(`<h3>Updates</h3><div class="form">
+  <label>Update-Adresse<input id="uUrl" value="${esc(S.updUrl||UPD_DEFAULT)}" placeholder="${UPD_DEFAULT}" autocapitalize="off" spellcheck="false"></label>
+  <label style="display:flex;gap:8px;align-items:center;color:#dbe4ee"><input type="checkbox" id="uAuto" ${S.updAuto!==false?'checked':''}> Beim Start automatisch prüfen und Inhalte still aktualisieren</label>
+  <p class="muted" style="margin:0">Version ${WEB_VERSION} (Inhalt ${WEB_BUILD}, App ${nv})${NATIVE&&window.AndroidBridge.hasOta&&window.AndroidBridge.hasOta()?' · Online-Update aktiv':''}</p>
+ </div><div class="btnrow">${NATIVE&&window.AndroidBridge.hasOta&&window.AndroidBridge.hasOta()?'<button id="uReset">Auf Werkszustand</button>':''}<button id="uNo">Schließen</button><button id="uChk" class="primary">Speichern &amp; prüfen</button></div>`);
+ $('#uNo',m).onclick=()=>closeModal(m);
+ const rs=$('#uReset',m); if(rs)rs.onclick=()=>{window.AndroidBridge.resetWeb();window.AndroidBridge.reload();};
+ $('#uChk',m).onclick=()=>{S.updUrl=$('#uUrl',m).value.trim();S.updAuto=$('#uAuto',m).checked;saveSettings();closeModal(m);checkUpdates(true);};
+}
+
+/* ================= Menü / Projekte ================= */
+async function newSketch(){await persist();doc=newDoc();bgCanvas=null;bgData=null;bgDirty=false;undoS=[];redoS=[];pend=null;sel=null;setTool('select');updateTitle();fitView();render();await persist();openData(true);}
+async function openList(){
+ const all=(await store.all()).sort((a,b)=>b.updated-a.updated);
+ const m=modal(`<h3>Gespeicherte Skizzen</h3><div class="list" id="lList"></div><div class="btnrow"><button id="lClose">Schließen</button></div>`);
+ const L=$('#lList',m);
+ if(!all.length)L.innerHTML='<p class="muted">Keine gespeicherten Skizzen.</p>';
+ all.forEach(r=>{const d=document.createElement('div');d.className='item';d.innerHTML=`<div><b>${esc(r.title||'Skizze')}</b>${r.id===doc.id?' <span class="muted">(geöffnet)</span>':''}<br><span class="muted">${esc(r.sub||'')} · geändert ${new Date(r.updated).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})}</span></div><button class="o">Öffnen</button><button class="d danger">✕</button>`;
+  $('.o',d).onclick=async()=>{await persist();closeModal(m);await loadRecord(await store.get(r.id));};
+  $('.d',d).onclick=async()=>{if(await confirmBox(`Skizze „${r.title}“ endgültig löschen?`,'Löschen')){await store.del(r.id);d.remove();if(r.id===doc.id){doc=newDoc();bgCanvas=null;bgData=null;undoS=[];redoS=[];sel=null;updateTitle();updateProps();render();}}};
+  L.appendChild(d);});
+ $('#lClose',m).onclick=()=>closeModal(m);
+}
+async function exportProject(){await persist();const rec=await store.get(doc.id);const data=JSON.stringify({app:'unfallskizze',v:1,state:rec.state,bg:rec.bg,title:rec.title});await saveBlob(new Blob([data],{type:'application/json'}),fileBase()+'.json','application/json');}
+$('#fJson').addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(j.app!=='unfallskizze')throw 0;await persist();const rec={id:'d'+uid(),updated:Date.now(),title:j.title||'Import',state:j.state,bg:j.bg};await store.put(rec);await loadRecord(rec);toast('Projekt geöffnet');}catch(err){toast('Keine gültige Projektdatei');}});
+function openMenu(){
+ const m=modal(`<h3>Menü</h3><div class="menu">
+  <button data-a="new">➕ Neue Skizze</button>
+  <button data-a="list">📂 Gespeicherte Skizzen</button>
+  <button data-a="parts">🚗 Beteiligte verwalten</button>
+  <button data-a="osm">🗺️ Skizze aus Kartendaten (OpenStreetMap)</button>
+  <button data-a="img">📷 Screenshot laden / ersetzen</button>
+  <button data-a="tpl">🛣️ Straßenvorlage einfügen</button>
+  <button data-a="exp">💾 Projektdatei exportieren (.json)</button>
+  <button data-a="imp">📥 Projektdatei öffnen</button>
+  <button data-a="ai">🤖 KI-Einstellungen (Gemini / Claude)</button>
+  <button data-a="upd">🔄 Updates</button>
+  <button data-a="help">❓ Hilfe</button>
+ </div><div class="btnrow"><button id="mClose">Schließen</button></div>`);
+ const A={osm:()=>openMapPicker({}),new:newSketch,list:openList,parts:openParticipants,img:pickImage,tpl:openTemplates,exp:exportProject,imp:()=>{const f=$('#fJson');f.value='';f.click();},help:openHelp,ai:()=>openAiSettings(),upd:openUpdateSettings};
+ m.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{closeModal(m);A[b.dataset.a]();});
+ $('#mClose',m).onclick=()=>closeModal(m);
+}
+function openHelp(){modal(`<h3>Kurzanleitung</h3><div class="muted" style="font-size:14px;line-height:1.5;color:#dbe4ee">
+ <p><b>1. Daten:</b> Dienststelle, Unfallort, Unfallzeit, Vorgangsnummer und Sachbearbeiter erfassen.</p>
+ <p><b>2. Karte:</b> Screenshot eines Kartenausschnitts laden – er wird in eine Strichskizze umgewandelt. Mit <b>Radierer</b> Reste entfernen, mit <b>Hintergr.</b> verschieben, zoomen und drehen.</p>
+ <p><b>3. Fahrzeug:</b> Typ wählen. Der erste Beteiligte ist immer <b>01 = Unfallverursacher</b>, weitere 02, 03 … „Duplizieren“ setzt eine weitere Position (z. B. Endstellung) desselben Beteiligten.</p>
+ <p><b>4. Drehen:</b> Objekt antippen und den blauen Punkt ziehen, zwei Finger drehen, oder Regler/Knöpfe unten nutzen.</p>
+ <p><b>5. Spuren:</b> Linie/Spur oder Freihand mit Stil Bremsspur, Schleuderspur, Kratzspur, Fahrlinie … <b>Maß:</b> von A nach B ziehen und Meter eingeben.</p>
+ <p><b>6. PDF:</b> erzeugt A4 quer mit Kopfdaten und automatischer Legende – teilen oder speichern.</p>
+ <p>Alles wird automatisch auf dem Gerät gespeichert (Menü → Gespeicherte Skizzen).</p></div><div class="btnrow"><button onclick="this.closest('.modal').remove()">OK</button></div>`);}
+
+/* ================= Start ================= */
+$('#bMenu').onclick=openMenu; $('#bData').onclick=()=>openData(false); $('#bImg').onclick=openSourceChooser; $('#bPdf').onclick=openPdf;
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo();}else if((e.ctrlKey||e.metaKey)&&e.key==='y'){e.preventDefault();redo();}else if((e.key==='Delete'||e.key==='Backspace')&&sel){edit(()=>{doc.objs.splice(doc.objs.indexOf(sel),1);});sel=null;updateProps();}});
+buildTools(); setTool('select');
+// iOS: Seiten-Zoom/Gummiband verhindern, Offline-Betrieb aktivieren
+document.addEventListener('gesturestart',e=>e.preventDefault());
+document.addEventListener('dblclick',e=>{if(e.target===cv)e.preventDefault();},{passive:false});
+if(!NATIVE&&'serviceWorker' in navigator&&location.protocol==='https:'||(!NATIVE&&'serviceWorker' in navigator&&location.hostname==='localhost')){navigator.serviceWorker.register('sw.js').catch(()=>{});}
+if(!NATIVE&&navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{});}
+window.__us={buildFromOsm,geocode,openMapPicker,buildFromAi,get doc(){return doc;},makePdf,renderPage,sketchify,addParticipant,placeVehicle,addObj,legendItems,openConvert,setTool,persist};
+(async function init(){
+ await store.open();
+ let rec=null; try{const last=localStorage.getItem('us_last');if(last)rec=await store.get(last);}catch(e){}
+ if(rec){await loadRecord(rec);}else{updateTitle();await persist();openData(true);}
+ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(render);
+ if(NATIVE&&window.AndroidBridge.webOk) window.AndroidBridge.webOk();
+ if(NATIVE&&S.updAuto!==false) setTimeout(()=>checkUpdates(false),2500);
+})();
+})();
+</script>
+</body>
+</html>
