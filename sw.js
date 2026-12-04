@@ -1,5 +1,5 @@
 // Offline-Speicher der App-Dateien. Kartendaten, Suche und KI brauchen weiterhin Internet.
-const CACHE = 'unfallskizze-v1.11-b13';
+const CACHE = 'unfallskizze-v1.12-b14';
 const FILES = ['./', './index.html', './leaflet.js', './leaflet.css', './manifest.webmanifest',
   './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 self.addEventListener('install', e => {

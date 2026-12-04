@@ -108,7 +108,6 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
 </div>
 <div id="toast"></div>
 <div id="busy"><div style="display:grid;gap:14px;justify-items:center;text-align:center;padding:20px"><div class="spin"></div><div id="busyText" style="white-space:pre-line">Bitte warten …</div><button id="busyCancel" hidden>Abbrechen</button></div></div>
-<input type="file" id="fImg" accept="image/*" hidden>
 <input type="file" id="fJson" accept=".json,application/json" hidden>
 <script>
 'use strict';
@@ -353,6 +352,8 @@ function drawObj(c,o){
 
 /* ================= Dokument ================= */
 let S={}; try{S=JSON.parse(localStorage.getItem('us_settings')||'{}')||{};}catch(e){S={};}
+['aiKey','gemKey','aiProv','aiModel','gemModel','aiBg','aiAlign'].forEach(k=>{if(k in S)delete S[k];});
+try{localStorage.setItem('us_settings',JSON.stringify(S));}catch(e){}
 function saveSettings(){try{localStorage.setItem('us_settings',JSON.stringify(S));}catch(e){}}
 function todayISO(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function newDoc(){return {id:'d'+uid(),meta:{dst:S.dst||'',ort:'',zeit:'',von:S.von||'',am:todayISO(),vg:''},parts:[],objs:[],bgm:null};}
@@ -681,7 +682,7 @@ const IC={
  redo:'<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 000 10h3"/>',
  fit:'<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
 };
-const TOOLS=[['select','Auswahl'],['all','Ausschnitt'],['veh','Fahrzeug'],['sym','Symbol'],['line','Linie/Spur'],['free','Freihand'],['dim','Maß'],['text','Text'],['erase','Radierer'],['bg','Hintergr.'],['|'],['undo','Zurück'],['redo','Vor'],['fit','Einpassen']];
+const TOOLS=[['select','Auswahl'],['all','Ausschnitt'],['veh','Fahrzeug'],['sym','Symbol'],['line','Linie/Spur'],['free','Freihand'],['dim','Maß'],['text','Text'],['|'],['undo','Zurück'],['redo','Vor'],['fit','Einpassen']];
 const HINTS={select:'Objekt antippen zum Bearbeiten · ziehen verschiebt · blauer Punkt dreht · zwei Finger: zoomen bzw. Objekt drehen',line:'Gerade ziehen (rastet in 15°-Schritten ein) · Stil unten wählen',free:'Frei zeichnen, z. B. Spuren oder Fahrbahnränder',dim:'Von Punkt A nach B ziehen, dann Maß eingeben',text:'Auf die Skizze tippen, um Text einzufügen',erase:'Über das Hintergrundbild wischen, um störende Linien zu entfernen',bg:'Hintergrund ziehen · zwei Finger: zoomen und drehen',all:'Ganze Skizze: ziehen = verschieben · zwei Finger = vergrößern/drehen'};
 function buildTools(){
  $('#tools').innerHTML=TOOLS.map(([k,n])=>k==='|'?'<div class="sep"></div>':`<button data-t="${k}"><svg viewBox="0 0 24 24">${IC[k]}</svg>${n}</button>`).join('');
@@ -765,7 +766,6 @@ function wireProps(o){
  document.querySelectorAll('#props [data-x]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.x;xfStep(k==='z+'?1.15:k==='z-'?1/1.15:1,k==='r+'?5*Math.PI/180:k==='r-'?-5*Math.PI/180:0);}));
  click('xDone',()=>setTool('select'));
  click('bFit',()=>edit(()=>{fitBg();}));
- click('bNew',()=>pickImage());
  click('bDel',async()=>{if(await confirmBox('Hintergrundbild entfernen?')){begin(true);bgCanvas=null;doc.bgm=null;commit(true);updateProps();render();}});
 }
 function cleanupParts(){ /* Beteiligte ohne Skizzen-Objekt bleiben erhalten (Legende) */ }
@@ -865,406 +865,22 @@ function openData(isNew){
   if(doc.meta.dst)S.dst=doc.meta.dst; if(doc.meta.von)S.von=doc.meta.von; saveSettings(); closeModal(m); updateTitle();
   if(isNew&&!doc.bgm) setTimeout(()=>offerImage(),200);};
 }
-function openSourceChooser(isNew){const m=modal(`<h3>${isNew?'Grundlage der Skizze':'Kartengrundlage'}</h3><div class="menu">
- <button data-s="osm">🗺️ <b>Ort auf Karte wählen</b> – echte Straßendaten (OpenStreetMap): Fahrstreifen, Abbiegepfeile, Ampeln, Überwege <span class="muted">· empfohlen</span></button>
- <button data-s="shot">📷 Screenshot laden – Ort per KI erkennen oder Bild umwandeln</button>
- <button data-s="tpl">🛣️ Straßenvorlage (gerade, Kreuzung, Kreisel …)</button>
- ${isNew?'<button data-s="none">⬜ Leere Skizze</button>':''}</div><div class="btnrow"><button id="sNo">Abbrechen</button></div>`);
- m.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{closeModal(m);const k=b.dataset.s;if(k==='osm')openMapPicker({});else if(k==='shot')pickImage();else if(k==='tpl')openTemplates();});
- $('#sNo',m).onclick=()=>closeModal(m);}
-function offerImage(){openSourceChooser(true);}
+function openSourceChooser(){openMapPicker({});}
+function offerImage(){openMapPicker({});}
 
-/* ================= Bild → Skizze ================= */
-function pickImage(){const f=$('#fImg');f.value='';f.click();}
-$('#fImg').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;busy(true,'Bild wird geladen …');try{const url=URL.createObjectURL(file);const im=await loadImage(url);busy(false);openConvert(im);setTimeout(()=>URL.revokeObjectURL(url),60000);}catch(err){busy(false);toast('Bild konnte nicht geladen werden');}});
-function boxBlur(a,w,h,r){const t=new Float32Array(a.length);for(let pass=0;pass<2;pass++){
- for(let y=0;y<h;y++){let s=0;const o=y*w;for(let x=-r;x<=r;x++)s+=a[o+clamp(x,0,w-1)];for(let x=0;x<w;x++){t[o+x]=s/(2*r+1);s+=a[o+Math.min(w-1,x+r+1)]-a[o+Math.max(0,x-r)];}}
- for(let x=0;x<w;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[clamp(y,0,h-1)*w+x];for(let y=0;y<h;y++){a[y*w+x]=s/(2*r+1);s+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x];}}}}
-function sketchify(src,maxDim,o){
- const sw=src.naturalWidth||src.width, sh=src.naturalHeight||src.height;
- const sc=Math.min(1,maxDim/Math.max(sw,sh)); const w=Math.max(2,Math.round(sw*sc)), h=Math.max(2,Math.round(sh*sc));
- const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d',{willReadFrequently:true});
- x.fillStyle='#fff'; x.fillRect(0,0,w,h); x.drawImage(src,0,0,w,h);
- const id=x.getImageData(0,0,w,h), d=id.data, n=w*h;
- if(o.mode==='faded'||o.mode==='color'){
-  for(let i=0;i<d.length;i+=4){const g=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
-   if(o.mode==='faded'){const v=255-(255-g)*(0.25+o.sens/200);d[i]=d[i+1]=d[i+2]=v;}
-   else{const f=0.3+o.sens/200;d[i]=255-(255-d[i])*f;d[i+1]=255-(255-d[i+1])*f;d[i+2]=255-(255-d[i+2])*f;}}
-  x.putImageData(id,0,0); return c;
- }
- const R=new Float32Array(n),G=new Float32Array(n),B=new Float32Array(n);
- for(let i=0,j=0;j<n;i+=4,j++){R[j]=d[i];G[j]=d[i+1];B[j]=d[i+2];}
- const rad=Math.round(o.smooth*Math.max(0.5,w/1600)); if(rad>0){boxBlur(R,w,h,rad);boxBlur(G,w,h,rad);boxBlur(B,w,h,rad);}
- let mask=new Uint8Array(n);
- if(o.mode==='thr'){const T=40+o.sens*1.9;for(let j=0;j<n;j++){const g=0.299*R[j]+0.587*G[j]+0.114*B[j];mask[j]=g<T?1:0;}}
- else{
-  const mag=new Float32Array(n), dir=new Uint8Array(n);
-  for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const i=y*w+xx;let best=0,bx=0,by=0;
-   for(const A of [R,G,B]){const gx=(A[i-w+1]+2*A[i+1]+A[i+w+1])-(A[i-w-1]+2*A[i-1]+A[i+w-1]);const gy=(A[i+w-1]+2*A[i+w]+A[i+w+1])-(A[i-w-1]+2*A[i-w]+A[i-w+1]);const m2=gx*gx+gy*gy;if(m2>best){best=m2;bx=gx;by=gy;}}
-   mag[i]=Math.sqrt(best); const ax=Math.abs(bx),ay=Math.abs(by);
-   dir[i]= ay<=ax*0.4142?0 : ax<=ay*0.4142?2 : (bx*by>0?1:3);}
-  const nm=new Float32Array(n);
-  for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const i=y*w+xx,m=mag[i];if(!m)continue;let a,b;
-   switch(dir[i]){case 0:a=mag[i-1];b=mag[i+1];break;case 2:a=mag[i-w];b=mag[i+w];break;case 1:a=mag[i-w-1];b=mag[i+w+1];break;default:a=mag[i-w+1];b=mag[i+w-1];}
-   if(m>=a&&m>=b)nm[i]=m;}
-  const hi=10+(100-o.sens)*2.6, lo=hi*0.45; const st=[];
-  for(let i=0;i<n;i++)if(nm[i]>=hi&&!mask[i]){mask[i]=1;st.push(i);while(st.length){const k=st.pop();const ky=(k/w)|0,kx=k-ky*w;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const yy=ky+dy,xq=kx+dx;if(yy<0||yy>=h||xq<0||xq>=w)continue;const q=yy*w+xq;if(!mask[q]&&nm[q]>=lo){mask[q]=1;st.push(q);}}}}
- }
- // kleine Störungen (Schrift, Symbole) entfernen
- const minSize=Math.round(o.noise*(w*h)/(1600*900));
- if(minSize>1){const lab=new Int32Array(n);let cur=0;const st=[],comp=[];
-  for(let i=0;i<n;i++){if(!mask[i]||lab[i])continue;cur++;comp.length=0;lab[i]=cur;st.push(i);
-   while(st.length){const k=st.pop();comp.push(k);const ky=(k/w)|0,kx=k-ky*w;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const yy=ky+dy,xq=kx+dx;if(yy<0||yy>=h||xq<0||xq>=w)continue;const q=yy*w+xq;if(mask[q]&&!lab[q]){lab[q]=cur;st.push(q);}}}
-   if(comp.length<minSize)for(const k of comp)mask[k]=0;}}
- // Linienstärke
- for(let t=1;t<o.thick;t++){const m2=new Uint8Array(mask);for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const i=y*w+xx;if(mask[i])continue;if(mask[i-1]||mask[i+1]||mask[i-w]||mask[i+w])m2[i]=1;}mask=m2;}
- for(let j=0,i=0;j<n;j++,i+=4){const v=mask[j]?25:255;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255;}
- x.putImageData(id,0,0); return c;
-}
-const CPRESET={map:{sens:72,smooth:1,noise:60,thick:2},photo:{sens:45,smooth:2,noise:120,thick:2},thr:{sens:50,smooth:0,noise:20,thick:1},faded:{sens:40,smooth:0,noise:0,thick:1},color:{sens:50,smooth:0,noise:0,thick:1}};
-function openConvert(im){
- const m=modal(`<h3>Kartenausschnitt in Skizze umwandeln</h3>
-  <div class="aibox" style="background:#1f4030"><button id="cOsm" class="primary">🗺️ Ort per KI erkennen → Skizze aus echten Kartendaten</button>
-   <span class="muted">Empfohlen für Kreuzungen: Die KI liest Straßennamen aus dem Bild, die Skizze entsteht exakt aus OpenStreetMap (Fahrstreifen, Abbiegepfeile, Ampeln).</span></div>
-  <div class="aibox"><button id="cAi">✨ Nur aus dem Bild zeichnen (KI-Schätzung)</button>
-   <input id="cAiNote" placeholder="Optional: Hinweis für die KI, z. B. „Brücke über Bahngleise, Richtung Stettin“">
-   <span class="muted">Die KI (Gemini oder Claude) erkennt Fahrbahnen, Markierungen, Schutzplanken, Brücken, Wege, Leitpfosten und Fahrtrichtungen und zeichnet sie als bearbeitbare Linien.</span></div>
-  <p class="muted" style="margin:6px 0">Oder ohne KI umwandeln (Kantenerkennung):</p>
-  <div class="pv"><canvas id="cPv"></canvas></div>
-  <div class="sliders">
-   <label>Modus <select id="cMode"><option value="map">Straßenkarte (Konturen)</option><option value="photo">Luftbild / Foto (Konturen)</option><option value="thr">Zeichnung / Scan (Schwarz-Weiß)</option><option value="faded">Original blass, grau (zum Nachzeichnen)</option><option value="color">Original blass, farbig</option></select></label>
-   <label><span id="cSensL">Empfindlichkeit</span> <input type="range" id="cSens" min="1" max="100"></label>
-   <label class="ed">Glättung <input type="range" id="cSmooth" min="0" max="5"></label>
-   <label class="ed">Störungen entfernen <input type="range" id="cNoise" min="0" max="400"></label>
-   <label class="ed">Linienstärke <input type="range" id="cThick" min="1" max="4"></label>
-  </div>
-  <p class="muted">Tipp: Danach mit dem <b>Radierer</b> störende Reste entfernen und mit <b>Linie/Spur</b> Fahrbahnränder nachziehen.</p>
-  <div class="btnrow"><button id="cNo">Abbrechen</button><button id="cOk" class="primary">Übernehmen</button></div>`,'wide');
- const pv=$('#cPv',m); let o={mode:'map',...CPRESET.map}; let t=0;
- function setUI(){$('#cMode',m).value=o.mode;$('#cSens',m).value=o.sens;$('#cSmooth',m).value=o.smooth;$('#cNoise',m).value=o.noise;$('#cThick',m).value=o.thick;const ed=!['faded','color'].includes(o.mode);m.querySelectorAll('.ed').forEach(l=>l.style.display=ed?'':'none');$('#cSensL',m).textContent=ed?'Empfindlichkeit':'Stärke';}
- function run(){clearTimeout(t);t=setTimeout(()=>{const r=sketchify(im,900,o);pv.width=r.width;pv.height=r.height;pv.getContext('2d').drawImage(r,0,0);},120);}
- setUI(); run();
- $('#cMode',m).onchange=e=>{o={mode:e.target.value,...CPRESET[e.target.value]};setUI();run();};
- for(const [id,k] of [['cSens','sens'],['cSmooth','smooth'],['cNoise','noise'],['cThick','thick']]) $('#'+id,m).oninput=e=>{o[k]=+e.target.value;run();};
- $('#cNo',m).onclick=()=>closeModal(m);
- $('#cOsm',m).onclick=()=>{const go=async()=>{closeModal(m);busy(true,'KI erkennt den Ort im Screenshot …',()=>{if(aiCtrl)aiCtrl.abort();});
-   try{const r=await aiLocate(im);busy(false);const st=(r.streets||[]).filter(Boolean);let q=st.length>=2?`${st[0]} / ${st[1]}`:(st[0]||'');if(r.city)q+=(q?', ':'')+r.city;
-    if(typeof r.lat==='number'&&typeof r.lon==='number')openMapPicker({center:{lat:r.lat,lon:r.lon,z:18},query:q});else openMapPicker({query:q,autoSearch:!!q});
-    if(!q&&!(typeof r.lat==='number'))toast('Ort nicht erkannt – bitte suchen');}
-   catch(e){busy(false);if(e&&e.name==='AbortError')return;toast('KI-Ortserkennung fehlgeschlagen – bitte Ort suchen');openMapPicker({});}};
-  if(!aiKeyOf(aiProv()))openAiSettings(go);else go();};
- $('#cAi',m).onclick=()=>{const note=$('#cAiNote',m).value.trim();const go=()=>{closeModal(m);runAi(im,note);};if(!aiKeyOf(aiProv()))openAiSettings(go);else go();};
- $('#cOk',m).onclick=()=>{busy(true,'Skizze wird erstellt …');setTimeout(()=>{try{const r=sketchify(im,1800,o);begin(true);bgCanvas=r;doc.bgm={cx:WW/2,cy:WH/2,w:1,h:1,rot:0,op:1,vis:true};fitBg();commit(true);}finally{busy(false);}closeModal(m);setTool('select');fitView();toast('Skizze erstellt – jetzt Fahrzeuge und Spuren einfügen');},50);};
-}
 function fitBg(){if(!bgCanvas||!doc.bgm)return;const s=Math.max(WW/bgCanvas.width,WH/bgCanvas.height);Object.assign(doc.bgm,{cx:WW/2,cy:WH/2,w:bgCanvas.width*s,h:bgCanvas.height*s,rot:0});}
 
-/* ================= KI-Skizze (Claude) ================= */
-const AI_PROV={gemini:'Google Gemini',claude:'Anthropic Claude'};
-const AI_MODELS={gemini:{'gemini-3.8-flash':'Gemini 3.8 Flash – schnell (empfohlen)','gemini-3.6-flash':'Gemini 3.6 Flash','gemini-pro-latest':'Gemini Pro (neueste) – genauer, evtl. kostenpflichtig'},
- claude:{'claude-sonnet-5-5':'Claude Sonnet 5.5 – schnell, günstig','claude-opus-5-5':'Claude Opus 5.5 – am genauesten'}};
-const aiProv=()=>S.aiProv||'gemini';
-const aiKeyOf=pv=>pv==='claude'?S.aiKey:S.gemKey;
-function openAiSettings(then){
- let pv=aiProv();
- const m=modal(`<h3>KI-Skizze – Einstellungen</h3>
- <div class="form">
-  <label>Anbieter<select id="kProv">${Object.entries(AI_PROV).map(([k,v])=>`<option value="${k}" ${k===pv?'selected':''}>${v}</option>`).join('')}</select></label>
-  <p class="muted" id="kInfo" style="margin:0"></p>
-  <label>API-Schlüssel<input id="kKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-  <label>Modell<select id="kModel"></select></label>
-  <label>Eigene Modell-ID (optional, überschreibt Auswahl)<input id="kCustom" autocapitalize="off" spellcheck="false" placeholder="z. B. gemini-3.8-flash"></label>
-  <label style="display:flex;gap:8px;align-items:center;color:#dbe4ee"><input type="checkbox" id="kBg" ${S.aiBg!==false?'checked':''}> Originalkarte blass als Hintergrund behalten (zum Kontrollieren)</label>
-  <label style="display:flex;gap:8px;align-items:center;color:#dbe4ee"><input type="checkbox" id="kAlign" ${S.aiAlign!==false?'checked':''}> Hauptstraße automatisch waagerecht ausrichten</label>
- </div>
- <div class="btnrow"><button id="kNo">Abbrechen</button><button id="kOk" class="primary">Speichern</button></div>`);
- const keys={gemini:S.gemKey||'',claude:S.aiKey||''}, models={gemini:S.gemModel||'gemini-3.8-flash',claude:S.aiModel||'claude-sonnet-5-5'};
- const INFO={gemini:'Kostenloser Schlüssel: aistudio.google.com → „Get API key“ → „API-Schlüssel erstellen“. Achtung: Im kostenlosen Kontingent darf Google die gesendeten Bilder zur Produktverbesserung nutzen (auch durch menschliche Prüfer). Gesendet wird nur das Kartenbild und dein optionaler Hinweis – dort keine Personendaten eintragen.',
-  claude:'Schlüssel: platform.claude.com → Settings → API keys (Guthaben nötig, wenige Cent pro Skizze). Gesendet wird nur das Kartenbild und dein optionaler Hinweis.'};
- function show(){const ms=AI_MODELS[pv];$('#kInfo',m).textContent=INFO[pv];$('#kKey',m).value=keys[pv];$('#kKey',m).placeholder=pv==='claude'?'sk-ant-…':'AQ.… oder AIza…';
-  const cur=models[pv];$('#kModel',m).innerHTML=Object.entries(ms).map(([k,v])=>`<option value="${k}" ${k===cur?'selected':''}>${v}</option>`).join('');$('#kCustom',m).value=ms[cur]?'':cur;}
- show();
- $('#kProv',m).onchange=e=>{keys[pv]=$('#kKey',m).value.trim();models[pv]=$('#kCustom',m).value.trim()||$('#kModel',m).value;pv=e.target.value;show();};
- $('#kNo',m).onclick=()=>closeModal(m);
- $('#kOk',m).onclick=()=>{keys[pv]=$('#kKey',m).value.trim();models[pv]=$('#kCustom',m).value.trim()||$('#kModel',m).value;
-  if(!keys[pv]){toast('Bitte API-Schlüssel eingeben');return;}
-  S.aiProv=pv;S.gemKey=keys.gemini;S.aiKey=keys.claude;S.gemModel=models.gemini;S.aiModel=models.claude;S.aiBg=$('#kBg',m).checked;S.aiAlign=$('#kAlign',m).checked;saveSettings();closeModal(m);if(then)then();};
-}
-const AI_SYSTEM=`Du bist Experte für polizeiliche Verkehrsunfallskizzen in Deutschland. Du bekommst ein Bild eines Kartenausschnitts (Screenshot aus Google Maps, Apple Karten, OpenStreetMap, Luftbild oder Foto einer Karte). Beschreibe das Straßennetz als Modell – die App konstruiert daraus die Skizze mit exakt parallelen Rändern und einheitlichen Fahrstreifenbreiten. Gib das Ergebnis ausschließlich über das Werkzeug skizze_erstellen zurück.
-
-KOORDINATEN: Pixel im übergebenen Bild, Ursprung oben links, x nach rechts, y nach unten. Miss sorgfältig.
-
-STRASSEN (roads) – das Wichtigste:
-- Für jede Straße und jeden Weg GENAU EIN Eintrag mit der MITTELLINIE ("centerline") über die ganze sichtbare Länge bis zum Rand der map_area. Bei Autobahnen und Straßen mit Mittelstreifen ist die Mittellinie die Mitte des Mittelstreifens – beide Richtungsfahrbahnen sind EINE Straße.
-- Die Mittellinie liegt exakt auf der Straßenmitte im Bild. Gerade Straßen: nur Anfangs- und Endpunkt. Kurven: Punkte etwa alle 3–5 % der Bildbreite, gleichmäßig.
-- "edge_point": ein Punkt genau auf dem äußeren Fahrbahnrand RECHTS der Mittellinie (in Richtung der Punktreihenfolge gesehen), etwa in der Mitte des sichtbaren Abschnitts. Daraus wird die Breite bestimmt.
-- "type": autobahn | bundesstrasse | landstrasse | innerorts | rampe (Auf-/Abfahrt) | weg (Feld-, Rad-, Fußweg).
-- "lanes_forward": Anzahl Fahrstreifen in Richtung der Punktreihenfolge (Rechtsverkehr, also rechts der Mittellinie); "lanes_backward": Gegenrichtung. Einbahnstraße/Rampe: lanes_backward = 0. Weg: 1 und 0. Standstreifen nicht mitzählen.
-- "divided": true bei baulich getrenntem Mittelstreifen (Autobahn, vierstreifige Bundesstraße).
-- "center_marking": dashed | solid | none (nur bei ungeteilten Straßen).
-- "bridges": Abschnitte, in denen DIESE Straße auf einer Brücke verläuft (über Bahn, Weg, Fluss) – je {"from": Punkt, "to": Punkt} auf der Mittellinie.
-- "name": Straßennummer oder -name, falls erkennbar (z. B. "A20", "B104", "Woldegker Straße").
-- "label_forward" / "label_backward": Fahrtziel je Richtung, nur wenn sicher ableitbar (z. B. "Fahrtrichtung Lübeck"); sonst weglassen.
-
-WEITERES:
-- map_area: Bereich, in dem wirklich Karte zu sehen ist – ohne Statusleiste, Suchfeld, Buttons, Bottom-Sheet, Vorschaubilder.
-- lines: nur Dinge, die KEINE Straße sind: "bruecke" (Bauwerkskante eines Bauwerks, das über eine Straße führt), "gebaeude" (closed=true), "gewaesser", "sonstige" (z. B. Bahngleise). Keine Fahrbahnränder oder Markierungen – die erzeugt die App.
-- points: Ampeln, markante Einzelbäume, Laternen, Verkehrszeichen, Fußgängerüberwege. Leitpfosten erzeugt die App selbst.
-- labels: zusätzliche Beschriftungen, die nicht schon Straßenname oder Fahrtziel sind (z. B. "Brücke", "Feldweg", "Bahnlinie"), parallel zum Objekt; angle_deg im Bild (0 = waagerecht, positiv im Uhrzeigersinn).
-- FAHRZEUGE HERAUSRECHNEN: Fahrzeuge, Personen, Pins, Straßennummern-Schilder, App-Buttons und Kompass niemals zeichnen; Straßen laufen unter ihnen durch. Jedes solche Objekt als Rechteck in "remove_boxes" (eng anliegend, inkl. Schatten).
-- location_text: kurze Ortsangabe aus erkennbaren Infos (Straße, angezeigte Koordinaten), z. B. "A20, nahe 53.681441, 13.330993".
-- north_up: false nur, wenn die Karte erkennbar gedreht ist.`;
-const AI_PT={type:'array',items:{type:'number'},minItems:2,maxItems:2};
-const AI_TOOL={name:'skizze_erstellen',description:'Gibt das erkannte Straßenmodell und weitere Elemente in Bildpixel-Koordinaten zurück.',input_schema:{type:'object',properties:{
- map_area:{type:'array',items:{type:'number'},minItems:4,maxItems:4,description:'[x0,y0,x1,y1] Kartenbereich ohne Bedienelemente'},
- north_up:{type:'boolean'},
- location_text:{type:'string'},
- roads:{type:'array',items:{type:'object',properties:{
-  type:{type:'string',enum:['autobahn','bundesstrasse','landstrasse','innerorts','rampe','weg']},
-  centerline:{type:'array',items:AI_PT,minItems:2},edge_point:AI_PT,
-  lanes_forward:{type:'integer'},lanes_backward:{type:'integer'},divided:{type:'boolean'},
-  center_marking:{type:'string',enum:['dashed','solid','none']},
-  bridges:{type:'array',items:{type:'object',properties:{from:AI_PT,to:AI_PT},required:['from','to']}},
-  name:{type:'string'},label_forward:{type:'string'},label_backward:{type:'string'}},required:['type','centerline']}},
- lines:{type:'array',items:{type:'object',properties:{kind:{type:'string',enum:['bruecke','gebaeude','gewaesser','sonstige']},points:{type:'array',items:AI_PT,minItems:2},closed:{type:'boolean'}},required:['kind','points']}},
- points:{type:'array',items:{type:'object',properties:{kind:{type:'string',enum:['baum','ampel','laterne','vz205','vz206','vz306','zebra']},x:{type:'number'},y:{type:'number'},angle_deg:{type:'number'}},required:['kind','x','y']}},
- labels:{type:'array',items:{type:'object',properties:{text:{type:'string'},x:{type:'number'},y:{type:'number'},angle_deg:{type:'number'},bold:{type:'boolean'}},required:['text','x','y']}},
- remove_boxes:{type:'array',description:'Fahrzeuge, Personen, Pins, Schilder, Buttons: [x0,y0,x1,y1]',items:{type:'array',items:{type:'number'},minItems:4,maxItems:4}}
-},required:['map_area','roads']}};
-const GEM_FORMAT=`
-
-AUSGABEFORMAT: Antworte nur mit JSON nach diesem Schema. ALLE Koordinaten normiert auf 0–1000 bezogen auf das ganze Bild; Punkte immer als [y, x] (erst y, dann x), Rechtecke als [ymin, xmin, ymax, xmax].
-{
- "map_area": [ymin,xmin,ymax,xmax],
- "north_up": true,
- "location_text": "…",
- "roads": [{"type":"autobahn|bundesstrasse|landstrasse|innerorts|rampe|weg","centerline":[[y,x],[y,x]],"edge_point":[y,x],"lanes_forward":2,"lanes_backward":2,"divided":true,"center_marking":"dashed|solid|none","bridges":[{"from":[y,x],"to":[y,x]}],"name":"…","label_forward":"…","label_backward":"…"}],
- "lines": [{"kind":"bruecke|gebaeude|gewaesser|sonstige","points":[[y,x],…],"closed":false}],
- "points": [{"kind":"baum|ampel|laterne|vz205|vz206|vz306|zebra","point":[y,x],"angle_deg":0}],
- "labels": [{"text":"…","point":[y,x],"angle_deg":0,"bold":false}],
- "remove_boxes": [[ymin,xmin,ymax,xmax]]
-}`;
-const GEM_SYSTEM=()=>AI_SYSTEM.replace('ausschließlich über das Werkzeug skizze_erstellen zurück','als JSON zurück').replace('KOORDINATEN: Pixel im übergebenen Bild, Ursprung oben links, x nach rechts, y nach unten.','KOORDINATEN: normiert 0–1000, Ursprung oben links, Punkte als [y, x].')+GEM_FORMAT;
-const P2=a=>Array.isArray(a)&&a.length>=2&&typeof a[0]==='number'&&typeof a[1]==='number';
-function gemToPx(g,w,h){ // [y,x] 0–1000 -> Pixel [x,y]
- const P=p=>[p[1]/1000*w,p[0]/1000*h], Bx=b=>[b[1]/1000*w,b[0]/1000*h,b[3]/1000*w,b[2]/1000*h];
- const okB=b=>Array.isArray(b)&&b.length===4&&b.every(v=>typeof v==='number');
- return {map_area:okB(g.map_area)?Bx(g.map_area):null,north_up:g.north_up,location_text:g.location_text,
-  roads:(g.roads||[]).map(r=>({...r,centerline:(r.centerline||[]).filter(P2).map(P),edge_point:P2(r.edge_point)?P(r.edge_point):null,
-   bridges:(r.bridges||[]).filter(b=>b&&P2(b.from)&&P2(b.to)).map(b=>({from:P(b.from),to:P(b.to)}))})),
-  lines:(g.lines||[]).map(l=>({kind:l.kind,closed:!!l.closed,points:(l.points||[]).filter(P2).map(P)})),
-  points:(g.points||[]).filter(p=>P2(p.point)).map(p=>{const q=P(p.point);return {kind:p.kind,x:q[0],y:q[1],angle_deg:p.angle_deg};}),
-  labels:(g.labels||[]).filter(t=>P2(t.point)).map(t=>{const q=P(t.point);return {text:t.text,x:q[0],y:q[1],angle_deg:t.angle_deg,bold:t.bold};}),
-  remove_boxes:(g.remove_boxes||[]).filter(okB).map(Bx)};
-}
-function parseJsonLoose(t){t=String(t||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'');try{return JSON.parse(t);}catch(e){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a>=0&&b>a)return JSON.parse(t.slice(a,b+1));throw e;}}
-const GEM_FALLBACK_=0;const GEM_FALLBACK=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'];
-const sleep=ms=>new Promise((res,rej)=>{const t=setTimeout(res,ms);if(aiCtrl)aiCtrl.signal.addEventListener('abort',()=>{clearTimeout(t);const e=new Error('abgebrochen');e.name='AbortError';rej(e);});});
-async function gemCallRetry(b64,w,h,note){
- const first=S.gemModel||'gemini-3.8-flash'; const models=[first,...GEM_FALLBACK.filter(m=>m!==first)];
- let last=null;
- for(let mi=0;mi<models.length;mi++){
-  for(let t=0;t<2;t++){
-   if(mi||t) busy(true,`Gemini ausgelastet – neuer Versuch mit ${models[mi]} …`,()=>{if(aiCtrl)aiCtrl.abort();});
-   try{const r=await gemCall(b64,w,h,note,models[mi]); if(mi) toast('Erstellt mit Ausweichmodell '+models[mi]); return r;}
-   catch(e){ if(e.name==='AbortError') throw e; last=e;
-    if(e.retry==='same'){busy(true,'Verbindung unterbrochen/ausgelastet – neuer Versuch …',()=>{if(aiCtrl)aiCtrl.abort();});await sleep(t?8000:3000);continue;}
-    if(e.retry==='next') break;
-    throw e; }
-  }
- }
- throw last;
-}
-let gemNoThink=false;
-function parseGemini(text){ // normale JSON-Antwort oder SSE-Stream
- if(!/^\s*data:/m.test(text)){const j=JSON.parse(text);return {chunks:[j]};}
- const chunks=[];for(const line of text.split(/\r?\n/)){const m=line.match(/^data:\s*(.*)$/);if(!m||!m[1].trim())continue;try{chunks.push(JSON.parse(m[1]));}catch(e){}}
- return {chunks};
-}
-async function gemCall(b64,w,h,note,model){
- const body={systemInstruction:{parts:[{text:GEM_SYSTEM()}]},contents:[{role:'user',parts:[{inlineData:{mimeType:'image/jpeg',data:b64}},{text:'Erstelle aus diesem Kartenausschnitt die Unfallskizze.'+(note?`\nHinweis des Sachbearbeiters: ${note}`:'')}]}],
-  generationConfig:{responseMimeType:'application/json',maxOutputTokens:32768}};
- if(/^gemini-3/.test(model)&&!gemNoThink) body.generationConfig.thinkingConfig={thinkingLevel:'low'};
- const r=await aiPost(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,{'content-type':'application/json','x-goog-api-key':S.gemKey},JSON.stringify(body));
- if(r.status===400&&/thinking/i.test(r.text)&&!gemNoThink){gemNoThink=true;return gemCall(b64,w,h,note,model);}
- if(r.status<200||r.status>=300){const msg=errMsg(r.text);
-  const E=t=>{const e=new Error(t);if(r.status>=500||r.status===429)e.retry='same';if(r.status===404||(r.status===403&&/model/i.test(msg)))e.retry='next';return e;};
-  if(r.status>=500) throw E(`Gemini ist gerade überlastet (Fehler ${r.status}${msg?': '+msg:''}). Bitte später erneut versuchen.`);
-  if(r.status===429) throw E(`Kontingent erschöpft oder zu viele Anfragen (429${msg?': '+msg:''}).`);
-  throw E((r.status===400&&/api key/i.test(msg))||r.status===401?'Der API-Schlüssel wurde abgelehnt ('+r.status+'). Schlüssel prüfen bzw. in AI Studio neu erstellen. '+msg:r.status===403?'Kein Zugriff mit diesem API-Schlüssel. '+msg:r.status===404?'Modell nicht gefunden – in den KI-Einstellungen ein anderes wählen.':r.status===429?'Kontingent erschöpft oder zu viele Anfragen – kurz warten oder anderes Modell wählen.':r.status>=500?'Gemini ist gerade überlastet – bitte gleich noch einmal versuchen.':`Fehler ${r.status}: ${msg}`);}
- let P;try{P=parseGemini(r.text);}catch(e){throw new Error('Unerwartete Antwort von Gemini.');}
- let txt='',fin='',block='';
- for(const j of P.chunks){ if(j.error){const e=new Error(`Gemini-Fehler: ${j.error.message||j.error.status||''}`);e.retry='same';throw e;}
-  if(j.promptFeedback&&j.promptFeedback.blockReason)block=j.promptFeedback.blockReason;
-  const c=(j.candidates||[])[0];if(!c)continue;if(c.finishReason)fin=c.finishReason;
-  txt+=((c.content&&c.content.parts)||[]).filter(p=>p.text&&!p.thought).map(p=>p.text).join('');}
- if(!txt){const e=new Error('Gemini hat keine Skizze geliefert'+(block?` (blockiert: ${block})`:fin?` (${fin})`:'')+'.');if(!block)e.retry='same';throw e;}
- const cand={finishReason:fin};
- let g; try{g=parseJsonLoose(txt);}catch(e){throw new Error(cand.finishReason==='MAX_TOKENS'?'Antwort zu lang abgeschnitten – bitte erneut versuchen.':'Gemini-Antwort war kein gültiges Skizzenformat.');}
- return gemToPx(g,w,h);
-}
-let aiCtrl=null;
-// HTTP-POST: in der App nativ (ohne CORS), im Browser per fetch
+/* ---------- Web-Aufrufe (Antworten der App) ---------- */
 const httpWait={};
 window.__httpCb=function(id,status,b64){const w=httpWait[id];if(!w)return;delete httpWait[id];let t='';try{t=new TextDecoder().decode(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));}catch(e){}w({status,text:t});};
-function aiPost(url,headers,body){
- const signal=aiCtrl&&aiCtrl.signal;
- if(NATIVE&&window.AndroidBridge.httpPost){
-  return new Promise((res,rej)=>{const id='h'+uid();httpWait[id]=r=>{if(r.status<0){const e=new Error('Netzwerkfehler: '+r.text);e.retry='same';rej(e);}else res(r);};
-   if(signal)signal.addEventListener('abort',()=>{delete httpWait[id];const e=new Error('abgebrochen');e.name='AbortError';rej(e);});
-   window.AndroidBridge.httpPost(id,url,JSON.stringify(headers),body);});
- }
- return fetch(url,{method:'POST',signal,headers,body}).then(async r=>({status:r.status,text:await r.text()}),e=>{if(e.name==='AbortError')throw e;const x=new Error('Netzwerkfehler: '+(e.message||e));x.retry='same';throw x;});
-}
 const errMsg=t=>{try{const j=JSON.parse(t);return (j.error&&j.error.message)||'';}catch(e){return String(t||'').slice(0,200);}};
-async function aiAnalyze(im,note){
- const sw=im.naturalWidth||im.width, sh=im.naturalHeight||im.height; const sc=Math.min(1,1568/Math.max(sw,sh));
- const w=Math.round(sw*sc), h=Math.round(sh*sc); const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,w,h); x.drawImage(im,0,0,w,h);
- const b64=c.toDataURL('image/jpeg',0.9).split(',')[1];
- if(aiProv()==='gemini'){aiCtrl=new AbortController();return {data:await gemCallRetry(b64,w,h,note),w,h,src:im};}
- const body={model:S.aiModel||'claude-sonnet-5-5',max_tokens:16000,system:AI_SYSTEM,tools:[AI_TOOL],tool_choice:{type:'tool',name:'skizze_erstellen'},
-  messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},{type:'text',text:`Bildgröße: ${w} × ${h} Pixel. Erstelle daraus die Unfallskizze.`+(note?`\nHinweis des Sachbearbeiters: ${note}`:'')}]}]};
- aiCtrl=new AbortController();
- const r=await aiPost('https://api.anthropic.com/v1/messages',{'content-type':'application/json','x-api-key':S.aiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},JSON.stringify(body));
- if(r.status<200||r.status>=300){const msg=errMsg(r.text);
-  throw new Error(r.status===401?'Der API-Schlüssel ist ungültig.':r.status===403?'Kein Zugriff mit diesem API-Schlüssel.':r.status===404?'Modell nicht verfügbar – in den KI-Einstellungen ein anderes wählen.':r.status===429?'Zu viele Anfragen oder Guthaben aufgebraucht. '+msg:(r.status===529||r.status>=500)?'Claude ist gerade überlastet – bitte gleich noch einmal versuchen.':`Fehler ${r.status}: ${msg}`);}
- let j;try{j=JSON.parse(r.text);}catch(e){throw new Error('Unerwartete Antwort von Claude.');} const tu=(j.content||[]).find(q=>q.type==='tool_use');
- if(!tu||!tu.input) throw new Error('Claude hat keine Skizze geliefert.');
- return {data:tu.input,w,h,src:im};
-}
-async function runAi(im,note){
- busy(true,AI_PROV[aiProv()].split(' ')[1]+' erkennt die Karte und zeichnet die Skizze …\n(dauert etwa 20–90 Sekunden)',()=>{if(aiCtrl)aiCtrl.abort();});
- try{ const res=await aiAnalyze(im,note); busy(true,'Skizze wird aufgebaut …'); buildFromAi(res,S.aiBg!==false,S.aiAlign!==false); busy(false);
-  setTool('all'); fitView(); toast('Skizze erstellt – Ausschnitt anpassen, dann „Fertig“ und Fahrzeuge einfügen'); }
- catch(e){ busy(false); if(e&&e.name==='AbortError'){toast('Abgebrochen');return;}
-  const m=modal(`<h3>KI-Skizze fehlgeschlagen</h3><p>${esc(e.message||e)}</p><div class="btnrow"><button id="eSet">KI-Einstellungen</button><button id="eNo">Schließen</button><button id="eRe" class="primary">Erneut versuchen</button></div>`);
-  $('#eNo',m).onclick=()=>closeModal(m); $('#eSet',m).onclick=()=>{closeModal(m);openAiSettings();}; $('#eRe',m).onclick=()=>{closeModal(m);runAi(im,note);}; }
- finally{aiCtrl=null;}
-}
-const AI_LINE={bruecke:{style:'bridge',w:2.4},gebaeude:{style:'solid',w:1.6},gewaesser:{style:'solid',w:2,color:'#1f5fd6'},sonstige:{style:'solid',w:1.5}};
-const AI_SYM={leitpfosten:'leitpfosten',baum:'baum',ampel:'lsa',laterne:'laterne',vz205:'vz205',vz206:'vz206',vz306:'vz306',zebra:'zebra'};
-// Bereich aus Randpixeln auffüllen (Coons-Fläche) – entfernt Fahrzeuge, Pins usw.
-function inpaint(cnv,bx0,by0,bx1,by1){
- const pad=3; const X0=Math.max(0,Math.floor(bx0)-pad),Y0=Math.max(0,Math.floor(by0)-pad),X1=Math.min(cnv.width-1,Math.ceil(bx1)+pad),Y1=Math.min(cnv.height-1,Math.ceil(by1)+pad);
- const w=X1-X0+1,h=Y1-Y0+1; if(w<3||h<3||w*h>cnv.width*cnv.height*0.25)return;
- const x=cnv.getContext('2d'); const id=x.getImageData(X0,Y0,w,h),d=id.data; const at=(i,j,c)=>d[(j*w+i)*4+c];
- const out=new Uint8ClampedArray(d);
- for(let j=1;j<h-1;j++)for(let i=1;i<w-1;i++){const u=i/(w-1),v=j/(h-1);const o=(j*w+i)*4;
-  for(let c=0;c<3;c++){const L=at(0,j,c),R=at(w-1,j,c),T=at(i,0,c),B=at(i,h-1,c);
-   const C=(1-u)*(1-v)*at(0,0,c)+u*(1-v)*at(w-1,0,c)+(1-u)*v*at(0,h-1,c)+u*v*at(w-1,h-1,c);
-   out[o+c]=(1-u)*L+u*R+(1-v)*T+v*B-C;}}
- id.data.set(out); x.putImageData(id,X0,Y0);
-}
-/* ---- Straßenmodell -> Skizze ---- */
-const ROAD_RANK={weg:0,rampe:1,innerorts:2,landstrasse:3,bundesstrasse:4,autobahn:5};
-const SHOULDER={autobahn:0.8,bundesstrasse:0.2,landstrasse:0.15,innerorts:0,rampe:0.3,weg:0};
+/* ---- Geometrie-Hilfen ---- */
 function polyLen(p){let L=0;for(let i=1;i<p.length;i++)L+=dist(p[i-1],p[i]);return L;}
-function smoothLine(p,diag){ // {x,y}[] -> geglättet; fast gerade -> exakt gerade
- p=p.filter((q,i)=>!i||dist(q,p[i-1])>0.5); if(p.length<2)return p;
- const a=p[0],b=p[p.length-1],L=polyLen(p); let dev=0; for(const q of p)dev=Math.max(dev,distSeg(q,a,b));
- if(dev<Math.max(0.015*L,0.005*diag)) return [a,b];
- let r=resample(p,Math.max(L/90,diag*0.006)); if(dist(r[r.length-1],b)>0.5)r.push({x:b.x,y:b.y});
- for(let pass=0;pass<3;pass++) r=r.map((q,i)=>{if(i<1||i>r.length-2)return q;let sx=0,sy=0,n=0;for(let j=Math.max(0,i-2);j<=Math.min(r.length-1,i+2);j++){sx+=r[j].x;sy+=r[j].y;n++;}return {x:sx/n,y:sy/n};});
- return r;
-}
 function projectS(p,pts){let best=1e18,bs=0,acc=0;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy,L=Math.sqrt(l2);let t=l2?((p.x-a.x)*dx+(p.y-a.y)*dy)/l2:0;t=clamp(t,0,1);const d=Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy));if(d<best){best=d;bs=acc+t*L;}acc+=L;}return {s:bs,d:best};}
 function pointAtS(pts,s){let acc=0;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],L=dist(a,b);if(acc+L>=s||i===pts.length-1){const t=L?clamp((s-acc)/L,0,1):0;return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,ang:Math.atan2(b.y-a.y,b.x-a.x)};}acc+=L;}return {x:pts[0].x,y:pts[0].y,ang:0};}
 function subPath(pts,s0,s1){const rev=s1<s0;if(rev)[s0,s1]=[s1,s0];const out=[pointAtS(pts,s0)];let acc=0;for(let i=1;i<pts.length;i++){acc+=dist(pts[i-1],pts[i]);if(acc>s0&&acc<s1)out.push({x:pts[i].x,y:pts[i].y});}out.push(pointAtS(pts,s1));const r=out.map(q=>({x:q.x,y:q.y}));return rev?r.reverse():r;}
 function visRange(pts,len){let a=null,b=0;for(let s=0;s<=len;s+=15){const q=pointAtS(pts,s);if(q.x>=0&&q.x<=WW&&q.y>=0&&q.y<=WH){if(a===null)a=s;b=s;}}return a===null?[0,len]:[a,b];}
 const offP=(p,d)=>d?offsetPts(p,d).map(pt):p.map(pt);
-function buildRoad(rd,LW,out){
- const pts=rd.pts, type=rd.type, len=polyLen(pts); if(len<5)return;
- const [v0,v1]=visRange(pts,len), vl=Math.max(1,v1-v0);
- const brS=(rd.bridges||[]).map(b=>{const s0=projectS(b.from,pts).s,s1=projectS(b.to,pts).s;return [Math.min(s0,s1),Math.max(s0,s1)];});
- const base={color:'#111111',ai:1}; const sm=pts.length>2?{smooth:true}:{};
- const L_=(style,p,w)=>out.lines.push({type:'line',style,w,pts:p,...sm,...base});
- if(type==='weg'){const hw=0.42*LW;out.lines.push({type:'line',style:'surface',w:hw*2,pts:offP(pts,0),...sm,...base,lock:1});L_('solid',offP(pts,hw),1.8);L_('solid',offP(pts,-hw),1.8);}
- else{
-  const nF=Math.max(0,Math.min(6,rd.lanes_forward|0)), nB=Math.max(0,Math.min(6,rd.lanes_backward|0)), div=!!rd.divided&&nF>0&&nB>0;
-  const med=div?0.6*LW:0, sh=(SHOULDER[type]||0)*LW;
-  const R=med+nF*LW+(nF?sh:0), Lf=med+nB*LW+(nB?sh:0);
-  out.lines.push({type:'line',style:'surface',w:R+Lf+3,pts:offP(pts,(R-Lf)/2),...sm,...base,lock:1});
-  L_('curb',offP(pts,R),2.4); L_('curb',offP(pts,-Lf),2.4);
-  if(div){L_('curb',offP(pts,med),2.2);L_('curb',offP(pts,-med),2.2);L_('guardrail',offP(pts,0),2.2);}
-  else if(nF&&nB&&rd.center_marking!=='none')L_(rd.center_marking==='solid'?'solid':'dashed',offP(pts,0),2);
-  for(const [n,sg] of [[nF,1],[nB,-1]]){for(let k=1;k<n;k++)L_('dashed',offP(pts,sg*(med+k*LW)),2);if(n&&sh>0.25*LW)L_('solid',offP(pts,sg*(med+n*LW)),1.6);}
-  // Fahrtrichtungen: Text auf der Spur, Pfeil dahinter
-  const dirs=[[nF,1,rd.label_forward,0.52],[nB,-1,rd.label_backward,0.48]];
-  for(const [n,sg,lab,f] of dirs){if(!n)continue;const sc=v0+vl*f;let tw=0,ts=16;
-   if(lab){ctx.save();ctx.font=`${ts}px Roboto, Arial, sans-serif`;tw=ctx.measureText(lab).width;ctx.restore();}
-   const arrL=Math.min(170,vl*0.12), gap=14;
-   // Reihenfolge in Fahrtrichtung: Text, dann Pfeil
-   const tS=sc-sg*(arrL/2), tE=tS+sg*(tw+gap), aE=tE+sg*arrL;
-   const d=med+(n-0.5)*LW+(n>1?0:0); const lane=med+(n-0.5)*LW; // äußerster Fahrstreifen-Mitte -> mittlere Spur nutzen
-   const off=sg*(med+LW*(n>1?n-1:0.5)-(n>1?0:0));
-   const laneOff=sg*(med+(n-0.5)*LW); // Mitte des rechten (Haupt-)Fahrstreifens
-   const arr=offP(subPath(pts,tE,aE),Math.abs(laneOff)); // Pfad läuft bereits in Fahrtrichtung -> rechts davon
-   out.lines.push({type:'line',style:'arrow',w:2.2,pts:arr,...(arr.length>2?{smooth:true}:{}),...base});
-   if(lab){const c=pointAtS(pts,(tS+tE)/2+(-sg*gap/2));let ang=normAng(c.ang+(sg<0?Math.PI:0));if(ang>Math.PI/2)ang-=Math.PI;if(ang<-Math.PI/2)ang+=Math.PI;
-    out.texts.push({type:'text',text:lab,x:c.x-Math.sin(c.ang)*laneOff,y:c.y+Math.cos(c.ang)*laneOff,rot:ang,s:1,size:ts,color:'#111111',...base});}}
-  // Leitpfosten (außerorts)
-  if(['autobahn','bundesstrasse','landstrasse'].includes(type)){const sp=Math.max(220,LW*7);for(let s=v0+sp/2;s<v1;s+=sp){if(brS.some(([a,b])=>s>a-30&&s<b+30))continue;for(const off of [R+16,-(Lf+16)]){const q=offP([pointAtS(pts,s)],0)[0];const c=pointAtS(pts,s);out.syms.push({type:'sym',kind:'leitpfosten',x:Math.round((c.x-Math.sin(c.ang)*off)*10)/10,y:Math.round((c.y+Math.cos(c.ang)*off)*10)/10,rot:0,s:1,...base});}}}
-  // Brücken
-  for(const [s0,s1] of brS){if(s1-s0<10)continue;const sp=subPath(pts,s0,s1);
-   L_('bridge',offP(sp,R+7),2.2); L_('bridge',offP(sp,-(Lf+7)),2.2);}
-  rd._R=R;
- }
- // Name
- if(rd.name){const c=pointAtS(pts,v0+vl*0.25);let ang=normAng(c.ang);if(ang>Math.PI/2)ang-=Math.PI;if(ang<-Math.PI/2)ang+=Math.PI;const off=(rd._R||0.42*LW)+30;
-  out.texts.push({type:'text',text:rd.name,x:c.x-Math.sin(c.ang)*off,y:c.y+Math.cos(c.ang)*off,rot:ang,s:1,size:22,bold:true,color:'#111111',...base});}
-}
-function buildFromAi(res,keepBg,align){
- const d=res.data||{}, w=res.w, h=res.h; const num=v=>typeof v==='number'&&isFinite(v);
- let ma=Array.isArray(d.map_area)&&d.map_area.length===4&&d.map_area.every(num)?d.map_area.slice():[0,0,w,h];
- let x0=clamp(Math.min(ma[0],ma[2]),0,w),x1=clamp(Math.max(ma[0],ma[2]),0,w),y0=clamp(Math.min(ma[1],ma[3]),0,h),y1=clamp(Math.max(ma[1],ma[3]),0,h);
- if(x1-x0<w*0.2||y1-y0<h*0.2){x0=0;y0=0;x1=w;y1=h;}
- const diag=Math.hypot(x1-x0,y1-y0);
- const okPts=a=>Array.isArray(a)?a.filter(p=>Array.isArray(p)&&num(p[0])&&num(p[1])):[];
- const XY=p=>({x:p[0],y:p[1]});
- const roads=(d.roads||[]).map(r=>({...r,type:ROAD_RANK[r.type]!=null?r.type:'innerorts',cl:smoothLine(okPts(r.centerline).map(XY),diag)})).filter(r=>r.cl.length>=2);
- const lines=(d.lines||[]).map(l=>({...l,points:okPts(l.points)})).filter(l=>l.points.length>=2&&AI_LINE[l.kind]);
- // Hauptrichtung aus den Straßen
- let theta=0;
- if(align){let sx=0,sy=0;for(const r of roads){const wgt=1+ROAD_RANK[r.type];for(let i=1;i<r.cl.length;i++){const dx=r.cl[i].x-r.cl[i-1].x,dy=r.cl[i].y-r.cl[i-1].y,L=Math.hypot(dx,dy),a=Math.atan2(dy,dx);sx+=wgt*L*Math.cos(2*a);sy+=wgt*L*Math.sin(2*a);}}
-  if(sx||sy)theta=Math.atan2(sy,sx)/2; if(Math.abs(theta*180/Math.PI)<3)theta=0;}
- const rot=-theta, cr=Math.cos(rot), sr=Math.sin(rot), ac=Math.abs(cr), as=Math.abs(sr);
- const cx=(x0+x1)/2, cy=(y0+y1)/2, mw=x1-x0, mh=y1-y0;
- const kIn=Math.max((ac*WW/2+as*WH/2)/(mw/2),(as*WW/2+ac*WH/2)/(mh/2)), kAll=Math.min(WW/(ac*mw+as*mh),WH/(as*mw+ac*mh));
- const k=Math.sqrt(kIn*kAll);
- const Tq=q=>{const dx=q.x-cx,dy=q.y-cy;return {x:WW/2+k*(dx*cr-dy*sr),y:WH/2+k*(dx*sr+dy*cr)};};
- const T=p=>pt(Tq(XY(p)));
- const up=a=>{a=normAng(a);if(a>Math.PI/2)a-=Math.PI;if(a<-Math.PI/2)a+=Math.PI;return a;};
- // einheitliche Fahrstreifenbreite bestimmen
- const est=[];
- for(const r of roads){if(r.type==='weg'||!P2(r.edge_point))continue;const half=projectS(XY(r.edge_point),r.cl).d*k;const nF=Math.max(1,r.lanes_forward|0);
-  const units=(r.divided&&(r.lanes_backward|0)>0?0.6:0)+nF+(SHOULDER[r.type]||0); if(half>0)est.push(half/units);}
- est.sort((a,b)=>a-b); const LW=clamp(est.length?est[est.length>>1]:34,18,60);
- const out={lines:[],syms:[],texts:[]};
- roads.sort((a,b)=>ROAD_RANK[a.type]-ROAD_RANK[b.type]);
- const nearB=q=>q.x<x0+mw*0.08||q.x>x1-mw*0.08||q.y<y0+mh*0.08||q.y>y1-mh*0.08;
- const extend=(cl,atEnd)=>{const n=cl.length;const a=atEnd?cl[n-1]:cl[0];let i=atEnd?n-2:1;const ref=cl[i];const dx=a.x-ref.x,dy=a.y-ref.y,L=Math.hypot(dx,dy)||1;return {x:a.x+dx/L*diag*1.5,y:a.y+dy/L*diag*1.5};};
- for(const r of roads){if(r.cl.length<2)continue;if(nearB(r.cl[r.cl.length-1]))r.cl.push(extend(r.cl,true));if(nearB(r.cl[0]))r.cl.unshift(extend(r.cl,false));}
- for(const r of roads){const pts=r.cl.map(q=>pt(Tq(q)));const s1=simplify(pts,0.6);buildRoad({...r,pts:s1,bridges:(r.bridges||[]).filter(b=>P2(b.from)&&P2(b.to)).map(b=>({from:Tq(XY(b.from)),to:Tq(XY(b.to))}))},LW,out);}
- for(const l of lines){const st=AI_LINE[l.kind];const pts=l.points.map(T);if(l.closed&&pts.length>2)pts.push({...pts[0]});out.lines.push({type:'line',style:st.style,color:st.color||'#111111',w:st.w,pts,ai:1});}
- for(const p of (d.points||[])){if(!num(p.x)||!num(p.y))continue;const k2=AI_SYM[p.kind];if(!k2||k2==='leitpfosten')continue;const q=T([p.x,p.y]);out.syms.push({type:'sym',kind:k2,x:q.x,y:q.y,rot:(num(p.angle_deg)?p.angle_deg*Math.PI/180:0)+(k2==='zebra'?rot:0),s:1,ai:1});}
- for(const t of (d.labels||[])){if(!t||!t.text||!num(t.x)||!num(t.y))continue;const q=T([t.x,t.y]);out.texts.push({type:'text',text:String(t.text),x:q.x,y:q.y,rot:up((num(t.angle_deg)?t.angle_deg:0)*Math.PI/180+rot),s:1,size:20,bold:!!t.bold,color:'#111111',ai:1});}
- for(const o of out.texts){ctx.save();ctx.font=`${o.bold?'bold ':''}${o.size}px Roboto, Arial, sans-serif`;const tw=ctx.measureText(o.text).width;ctx.restore();
-  const hx=Math.abs(Math.cos(o.rot))*tw/2+Math.abs(Math.sin(o.rot))*o.size/2+8, hy=Math.abs(Math.sin(o.rot))*tw/2+Math.abs(Math.cos(o.rot))*o.size/2+8;
-  o.x=clamp(o.x,hx,WW-hx); o.y=clamp(o.y,hy,WH-hy);}
- doc.meta.northRot=d.north_up!==false?rot:null;
- begin(true);
- doc.objs=[...out.lines,...out.syms,...doc.objs.filter(o=>!o.ai),...out.texts];
- if(keepBg){
-  const src=res.src, fx=(src.naturalWidth||src.width)/w, fy=(src.naturalHeight||src.height)/h;
-  const cc=document.createElement('canvas'); cc.width=Math.max(2,Math.round(mw*fx)); cc.height=Math.max(2,Math.round(mh*fy));
-  cc.getContext('2d').drawImage(src,x0*fx,y0*fy,mw*fx,mh*fy,0,0,cc.width,cc.height);
-  for(const b of (d.remove_boxes||[])){if(Array.isArray(b)&&b.length===4&&b.every(num))inpaint(cc,(Math.min(b[0],b[2])-x0)*fx,(Math.min(b[1],b[3])-y0)*fy,(Math.max(b[0],b[2])-x0)*fx,(Math.max(b[1],b[3])-y0)*fy);}
-  bgCanvas=sketchify(cc,1800,{mode:'faded',sens:10,smooth:0,noise:0,thick:1});
-  doc.bgm={cx:WW/2,cy:WH/2,w:mw*k,h:mh*k,rot:rot,op:0.45,vis:true};
- } else { bgCanvas=null; doc.bgm=null; }
- if(!doc.meta.ort&&d.location_text) doc.meta.ort=String(d.location_text);
- sel=null; commit(true); updateProps(); updateTitle(); render();
-}
-
 /* ================= Echte Kartendaten (OpenStreetMap) ================= */
 // Allgemeiner Web-Aufruf: in der App nativ, im Browser per fetch
 function httpReq(method,url,headers,body){
@@ -1312,34 +928,6 @@ async function geocode(q,near){
  }
  return await nominatim(q);
 }
-// Gemini/Claude liest den Ort aus dem Screenshot
-async function aiLocate(im){
- const sw=im.naturalWidth||im.width, sh=im.naturalHeight||im.height, sc=Math.min(1,1280/Math.max(sw,sh));
- const c=document.createElement('canvas');c.width=Math.round(sw*sc);c.height=Math.round(sh*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
- const b64=c.toDataURL('image/jpeg',0.85).split(',')[1];
- const prompt='Bestimme aus diesem Kartenausschnitt den Ort möglichst genau. Antworte nur mit JSON: {"streets":["…"],"city":"…","lat":null,"lon":null}. streets: die (max. 3) Straßennamen, die sich am nächsten an der Bildmitte kreuzen bzw. dort verlaufen, so geschrieben wie im Bild. city: Stadt/Gemeinde, falls aus Beschriftungen, Geschäftsnamen oder Ortskenntnis ableitbar. lat/lon nur, wenn Koordinaten im Bild stehen.';
- aiCtrl=new AbortController();
- let txt='';
- if(aiProv()==='claude'){
-  const r=await aiPost('https://api.anthropic.com/v1/messages',{'content-type':'application/json','x-api-key':S.aiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-   JSON.stringify({model:S.aiModel||'claude-sonnet-5-5',max_tokens:600,messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},{type:'text',text:prompt}]}]}));
-  if(r.status!==200)throw new Error('KI-Fehler '+r.status+': '+errMsg(r.text));
-  txt=(JSON.parse(r.text).content||[]).filter(q=>q.type==='text').map(q=>q.text).join('');
- } else {
-  let last=null;
-  for(const model of [S.gemModel||'gemini-3.8-flash',...GEM_FALLBACK.filter(m=>m!==(S.gemModel||'gemini-3.8-flash'))]){
-   const body={contents:[{role:'user',parts:[{inlineData:{mimeType:'image/jpeg',data:b64}},{text:prompt}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:2048}};
-   if(/^gemini-3/.test(model))body.generationConfig.thinkingConfig={thinkingLevel:'low'};
-   try{const r=await aiPost(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{'content-type':'application/json','x-goog-api-key':S.gemKey},JSON.stringify(body));
-    if(r.status===200){const j=JSON.parse(r.text);txt=(((j.candidates||[])[0]||{}).content||{parts:[]}).parts.filter(p=>p.text&&!p.thought).map(p=>p.text).join('');break;}
-    last=new Error('KI-Fehler '+r.status+': '+errMsg(r.text));if(r.status<500&&r.status!==429&&r.status!==404)break;}
-   catch(e){last=e;}
-  }
-  if(!txt&&last)throw last;
- }
- return parseJsonLoose(txt);
-}
-
 /* ---------- Kartenauswahl ---------- */
 const FRAME_AR=WW/WH;
 function openMapPicker(opts){
@@ -1712,7 +1300,7 @@ async function openPdf(){
 }
 
 /* ================= Automatische Updates ================= */
-const WEB_BUILD=13, WEB_VERSION='1.11';
+const WEB_BUILD=14, WEB_VERSION='1.12';
 const UPD_DEFAULT='https://totestierux.github.io/unfallskizze/';
 const updBase=()=>{let u=(S.updUrl||UPD_DEFAULT).trim();if(!u)return '';if(!/^https:\/\//i.test(u))u='https://'+u.replace(/^http:\/\//i,'');return u.replace(/\/+$/,'')+'/';};
 async function checkUpdates(manual){
@@ -1777,26 +1365,25 @@ function openMenu(){
   <button data-a="list">📂 Gespeicherte Skizzen</button>
   <button data-a="parts">🚗 Beteiligte verwalten</button>
   <button data-a="osm">🗺️ Skizze aus Kartendaten (OpenStreetMap)</button>
-  <button data-a="img">📷 Screenshot laden / ersetzen</button>
   <button data-a="tpl">🛣️ Straßenvorlage einfügen</button>
   <button data-a="exp">💾 Projektdatei exportieren (.json)</button>
   <button data-a="imp">📥 Projektdatei öffnen</button>
-  <button data-a="ai">🤖 KI-Einstellungen (Gemini / Claude)</button>
   <button data-a="upd">🔄 Updates</button>
   <button data-a="help">❓ Hilfe</button>
  </div><div class="btnrow"><button id="mClose">Schließen</button></div>`);
- const A={osm:()=>openMapPicker({}),new:newSketch,list:openList,parts:openParticipants,img:pickImage,tpl:openTemplates,exp:exportProject,imp:()=>{const f=$('#fJson');f.value='';f.click();},help:openHelp,ai:()=>openAiSettings(),upd:openUpdateSettings};
+ const A={osm:()=>openMapPicker({}),new:newSketch,list:openList,parts:openParticipants,tpl:openTemplates,exp:exportProject,imp:()=>{const f=$('#fJson');f.value='';f.click();},help:openHelp,upd:openUpdateSettings};
  m.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{closeModal(m);A[b.dataset.a]();});
  $('#mClose',m).onclick=()=>closeModal(m);
 }
 function openHelp(){modal(`<h3>Kurzanleitung</h3><div class="muted" style="font-size:14px;line-height:1.5;color:#dbe4ee">
  <p><b>1. Daten:</b> Dienststelle, Unfallort, Unfallzeit, Vorgangsnummer und Sachbearbeiter erfassen.</p>
- <p><b>2. Karte:</b> Screenshot eines Kartenausschnitts laden – er wird in eine Strichskizze umgewandelt. Mit <b>Radierer</b> Reste entfernen, mit <b>Hintergr.</b> verschieben, zoomen und drehen.</p>
- <p><b>3. Fahrzeug:</b> Typ wählen. Der erste Beteiligte ist immer <b>01 = Unfallverursacher</b>, weitere 02, 03 … „Duplizieren“ setzt eine weitere Position (z. B. Endstellung) desselben Beteiligten.</p>
- <p><b>4. Drehen:</b> Objekt antippen und den blauen Punkt ziehen, zwei Finger drehen, oder Regler/Knöpfe unten nutzen.</p>
- <p><b>5. Spuren:</b> Linie/Spur oder Freihand mit Stil Bremsspur, Schleuderspur, Kratzspur, Fahrlinie … <b>Maß:</b> von A nach B ziehen und Meter eingeben.</p>
- <p><b>6. PDF:</b> erzeugt A4 quer mit Kopfdaten und automatischer Legende – teilen oder speichern.</p>
- <p>Alles wird automatisch auf dem Gerät gespeichert (Menü → Gespeicherte Skizzen).</p></div><div class="btnrow"><button onclick="this.closest('.modal').remove()">OK</button></div>`);}
+ <p><b>2. Karte:</b> Ort suchen (z. B. „Demminer Str. / Zingel, Neubrandenburg“), 📍 für den eigenen Standort oder Karte verschieben. Roten Rahmen auf den Bereich legen → „Skizze erstellen“. Fahrbahnen, Fahrstreifen, Abbiegepfeile, Ampeln und Überwege kommen aus OpenStreetMap.</p>
+ <p><b>3. Ausschnitt:</b> ganze Skizze verschieben, mit zwei Fingern vergrößern oder drehen. Nordpfeil und Maßstab passen sich an.</p>
+ <p><b>4. Fahrzeug:</b> Typ wählen. Der erste Beteiligte ist immer <b>01 = Unfallverursacher</b>, weitere 02, 03 … „Duplizieren“ setzt eine weitere Position (z. B. Endstellung).</p>
+ <p><b>5. Drehen:</b> Objekt antippen und den blauen Punkt ziehen, zwei Finger drehen, oder Regler/Knöpfe unten nutzen.</p>
+ <p><b>6. Spuren &amp; Maße:</b> Linie/Spur oder Freihand (Bremsspur, Schleuderspur …). <b>Maß</b> misst automatisch aus der Karte; eigener Wert hat Vorrang.</p>
+ <p><b>7. PDF:</b> A4 quer mit Kopfdaten und automatischer Legende – teilen oder speichern.</p>
+ <p>Alles wird automatisch nur auf diesem Gerät gespeichert (Menü → Gespeicherte Skizzen).</p></div><div class="btnrow"><button onclick="this.closest('.modal').remove()">OK</button></div>`);}
 
 /* ================= Start ================= */
 $('#bMenu').onclick=openMenu; $('#bData').onclick=()=>openData(false); $('#bImg').onclick=openSourceChooser; $('#bPdf').onclick=openPdf;
@@ -1807,7 +1394,7 @@ document.addEventListener('gesturestart',e=>e.preventDefault());
 document.addEventListener('dblclick',e=>{if(e.target===cv)e.preventDefault();},{passive:false});
 if(!NATIVE&&'serviceWorker' in navigator&&location.protocol==='https:'||(!NATIVE&&'serviceWorker' in navigator&&location.hostname==='localhost')){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 if(!NATIVE&&navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{});}
-window.__us={buildFromOsm,geocode,openMapPicker,buildFromAi,get doc(){return doc;},makePdf,renderPage,sketchify,addParticipant,placeVehicle,addObj,legendItems,openConvert,setTool,persist};
+window.__us={buildFromOsm,geocode,openMapPicker,get doc(){return doc;},makePdf,renderPage,addParticipant,placeVehicle,addObj,legendItems,setTool,persist};
 (async function init(){
  await store.open();
  let rec=null; try{const last=localStorage.getItem('us_last');if(last)rec=await store.get(last);}catch(e){}

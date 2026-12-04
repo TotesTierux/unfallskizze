@@ -1,6 +1,6 @@
 {
-  "web": {"version": "1.11", "build": 13, "minNative": 12, "files": ["index.html", "leaflet.js", "leaflet.css"],
-          "notes": "Update-Adresse ist jetzt fest eingetragen."},
-  "apk": {"versionCode": 13, "versionName": "1.11", "file": "Unfallskizze.apk",
+  "web": {"version": "1.12", "build": 14, "minNative": 12, "files": ["index.html", "leaflet.js", "leaflet.css"],
+          "notes": "KI-Funktionen entfernt – Skizzen entstehen nur noch aus OpenStreetMap. „Karte“ öffnet direkt die Kartenauswahl."},
+  "apk": {"versionCode": 13, "versionName": "1.12", "file": "Unfallskizze.apk",
           "notes": "Neue App-Version."}
 }
