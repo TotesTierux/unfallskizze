@@ -935,7 +935,7 @@ function openMapPicker(opts){
  if(typeof L==='undefined'){toast('Kartenmodul nicht geladen');return;}
  const m=modal(`<div class="mp-top"><input id="mpQ" placeholder="Adresse oder Kreuzung, z. B. Demminer Str. / Zingel, Neubrandenburg" value="${esc(opts.query||'')}"><button id="mpGo" class="primary">Suchen</button><button id="mpGps" title="Mein Standort">📍</button></div>
   <div class="mp-map"><div id="mpMap"></div><div id="mpFrame"><span>Skizzenbereich</span></div></div>
-  <div class="mp-bot"><label><input type="checkbox" id="mpPaths" ${S.osmPaths!==false?'checked':''}> Geh-/Radwege</label><label><input type="checkbox" id="mpBld" ${S.osmBld?'checked':''}> Gebäude</label><label><input type="checkbox" id="mpAlign" ${S.osmAlign?'checked':''}> Hauptstraße waagerecht</label>
+  <div class="mp-bot"><label><input type="checkbox" id="mpPaths" ${S.osmPaths!==false?'checked':''}> Geh-/Radwege</label><label><input type="checkbox" id="mpPark" ${S.osmPark!==false?'checked':''}> Parkplätze</label><label><input type="checkbox" id="mpBld" ${S.osmBld?'checked':''}> Gebäude</label><label><input type="checkbox" id="mpAlign" ${S.osmAlign?'checked':''}> Hauptstraße waagerecht</label>
    <span style="flex:1"></span><button id="mpNo">Abbrechen</button><button id="mpOk" class="primary">Skizze erstellen</button></div>`,'mapsheet');
  m.classList.add('full');
  const start=opts.center||S.lastLoc||{lat:51.16,lon:10.45,z:6};
@@ -956,9 +956,9 @@ function openMapPicker(opts){
   if(map.getZoom()<15){toast('Bitte näher heranzoomen (Kreuzung/Straßenabschnitt)');return;}
   const c=map.containerPointToLatLng([W/2,H/2]), l=map.containerPointToLatLng([(W-fw)/2,H/2]), r=map.containerPointToLatLng([(W+fw)/2,H/2]);
   const frameM=map.distance(l,r);
-  S.osmPaths=$('#mpPaths',m).checked;S.osmBld=$('#mpBld',m).checked;S.osmAlign=$('#mpAlign',m).checked;S.lastLoc={lat:c.lat,lon:c.lng,z:map.getZoom()};saveSettings();
+  S.osmPaths=$('#mpPaths',m).checked;S.osmBld=$('#mpBld',m).checked;S.osmPark=$('#mpPark',m).checked;S.osmAlign=$('#mpAlign',m).checked;S.lastLoc={lat:c.lat,lon:c.lng,z:map.getZoom()};saveSettings();
   closeModal(m);
-  await runOsm({lat:c.lat,lon:c.lng},frameM,{paths:S.osmPaths,bld:S.osmBld,align:S.osmAlign});
+  await runOsm({lat:c.lat,lon:c.lng},frameM,{paths:S.osmPaths,bld:S.osmBld,park:S.osmPark!==false,align:S.osmAlign});
  };
  if(opts.autoSearch&&opts.query) setTimeout(()=>search(opts.query),300);
 }
@@ -974,6 +974,7 @@ async function runOsm(center,frameM,opts){
  node["crossing"](${bb});
  way["railway"~"^(tram|rail|light_rail)$"](${bb});
  ${opts.bld?`way["building"](${bb});`:''}
+ ${opts.park?`way["amenity"~"^(parking|parking_space)$"](${bb});`:''}
 );
 out body geom qt;`;
   const data=await overpass(q);
@@ -1005,11 +1006,12 @@ function buildFromOsm(data,center,frameM,opts){
   if(t.highway){
    const cls=HW_CLASS[t.highway]; if(!cls)continue;
    if(t.tunnel&&t.tunnel!=='no')continue;
-   if(t.highway==='service'&&/^(parking_aisle|drive-through)$/.test(t.service||''))continue;
+   if(t.highway==='service'&&(t.service==='drive-through'||(t.service==='parking_aisle'&&!opts.park)))continue;
    if(cls==='path'&&(!opts.paths||t.footway==='crossing'||t.cycleway==='crossing'))continue;
    if(t.area==='yes')continue;
    ways.push({id:e.id,t,cls,hw:t.highway,ids:e.nodes||[],m:e.geometry.map(g=>P(g.lat,g.lon))});
   } else if(t.railway){ways.push({id:e.id,t,cls:'rail',ids:e.nodes||[],m:e.geometry.map(g=>P(g.lat,g.lon))});}
+  else if(opts.park&&(t.amenity==='parking'||t.amenity==='parking_space')&&!/^(underground)$/.test(t.parking||'')&&e.geometry.length>=3){ways.push({id:e.id,t,cls:'park',ids:[],m:e.geometry.map(g=>P(g.lat,g.lon))});}
   else if(t.building&&opts.bld){ways.push({id:e.id,t,cls:'bld',ids:[],m:e.geometry.map(g=>P(g.lat,g.lon))});}
  }
  const roads=ways.filter(w=>w.cls==='major'||w.cls==='minor');
@@ -1018,7 +1020,7 @@ function buildFromOsm(data,center,frameM,opts){
  const num=v=>{const n=parseFloat(String(v||'').replace(',','.'));return isFinite(n)&&n>0?n:null;};
  for(const w of roads){
   const t=w.t; let ow=t.oneway==='yes'||t.oneway==='1'||t.oneway==='true'||/^(motorway|motorway_link)$/.test(w.hw)&&t.oneway!=='no'||t.junction==='roundabout'||t.junction==='circular';
-  if(t.oneway==='-1'){w.m.reverse();w.ids=w.ids.slice().reverse();ow=true;}
+  if(t.oneway==='-1'){w.m.reverse();w.ids=w.ids.slice().reverse();ow=true;w.rev=1;}
   let n=num(t.lanes); let nF=num(t['lanes:forward']), nB=num(t['lanes:backward']);
   if(ow){nF=n||(/^(motorway|trunk)$/.test(w.hw)?2:1);nB=0;}
   else{ if(nF==null&&nB==null){const tot=n||(w.hw==='service'?1:2);if(tot===1){nF=1;nB=0;w.single=1;}else{nF=Math.ceil(tot/2);nB=tot-nF;}}
@@ -1044,6 +1046,14 @@ function buildFromOsm(data,center,frameM,opts){
  const out=[], syms=[], texts=[]; const base={ai:1};
  const sAtId=(w,id)=>{const i=w.ids.indexOf(id);return i<0?null:w.s[i];};
  const flags={};
+ // Parkplätze / Parkflächen / Stellplätze
+ for(const w of ways.filter(x=>x.cls==='park')){
+  const sp=w.t.amenity==='parking_space'; const lw=Math.max(1,(sp?0.07:0.1)*f);
+  const o={type:'road',grp:-1,layer:0,area:1,fill:sp?null:'#efefef',pts:w.p,w:0,cw:0,marks:[{style:'solid',w:lw,color:sp?'#777777':'#555555',pts:w.p}],decos:[],lock:1,...base};
+  if(!sp){let A=0,cx=0,cy=0;const q=w.p;for(let i=0,j=q.length-1;i<q.length;j=i++){const cr=q[j].x*q[i].y-q[i].x*q[j].y;A+=cr;cx+=(q[j].x+q[i].x)*cr;cy+=(q[j].y+q[i].y)*cr;}
+   A/=2; if(Math.abs(A)>(6*f)*(6*f)){o.decos.push({kind:'P',x:Math.round(cx/(6*A)*10)/10,y:Math.round(cy/(6*A)*10)/10,ang:0,len:clamp(4*f,22,54),wid:0});flags.P=1;}}
+  out.push(o);
+ }
  // Pfade (Geh-/Radwege, Feldwege)
  for(const w of ways.filter(x=>x.cls==='path')){
   out.push({type:'road',grp:0,layer:(w.t.bridge&&w.t.bridge!=='no')?1:(parseInt(w.t.layer)||0),pts:w.p,w:(PATH_W[w.hw]||2)*f,cw:Math.max(1,0.12*f),marks:[],decos:[],lock:1,...base});
@@ -1069,6 +1079,24 @@ function buildFromOsm(data,center,frameM,opts){
     const off=fwd?dv+(i+0.5)*lw:dv-(i+0.5)*lw; const ang=c.ang+(fwd?0:Math.PI);
     decos.push({kind:'turn',turn:kinds.join(';'),x:c.x-Math.sin(c.ang)*off,y:c.y+Math.cos(c.ang)*off,ang,len:Math.min(5*f,lw*1.6),wid:lw*0.8});flags.turn=1;});};
   if(w.ow)tl('turn:lanes',w.nF,true); else {tl('turn:lanes:forward',w.nF,true);tl('turn:lanes:backward',w.nB,false);}
+  // Parkstreifen (parking:left/right/both bzw. parking:lane:*)
+  const parkSide=sg=>{
+   const k=sg>0?(w.rev?'left':'right'):(w.rev?'right':'left'), t=w.t;
+   let v=t['parking:'+k]||t['parking:both'], ori=t['parking:'+k+':orientation']||t['parking:both:orientation'];
+   if(!v){const old=t['parking:lane:'+k]||t['parking:lane:both'];if(old&&/^(parallel|diagonal|perpendicular|marked)$/.test(old)){v='lane';ori=old==='marked'?'parallel':old;}}
+   if(!v||/^(no|separate|no_parking|no_stopping|fire_lane)$/.test(v))return;
+   ori=/^(diagonal|perpendicular)$/.test(ori||'')?ori:'parallel';
+   const depth=(ori==='parallel'?2.1:ori==='diagonal'?4.6:5.0)*f, step=(ori==='parallel'?5.6:ori==='diagonal'?3.2:2.6)*f, slant=ori==='diagonal'?depth*0.6:0;
+   const e0=sg*W/2, e1=sg*(W/2+depth), lw2=Math.max(1,0.08*f);
+   for(const [a,b] of segs){if(b-a<step*1.5)continue;
+    marks.push({style:'solid',w:lw2,color:'#666666',pts:offP(subPath(w.p,a,b),e1)});
+    const n=Math.floor((b-a)/step);const s0=a+((b-a)-n*step)/2;
+    for(let i=0;i<=n;i++){const c=pointAtS(w.p,s0+i*step);const nx=-Math.sin(c.ang),ny=Math.cos(c.ang),tx=Math.cos(c.ang),ty=Math.sin(c.ang);
+     marks.push({style:'solid',w:lw2,color:'#666666',pts:[pt({x:c.x+nx*e0,y:c.y+ny*e0}),pt({x:c.x+nx*e1+tx*slant,y:c.y+ny*e1+ty*slant})]});}
+   }
+   flags.lanePark=1; w.park=1;
+  };
+  parkSide(1); parkSide(-1);
   // Knoten auf dieser Straße: Ampeln, Überwege, Haltelinien
   w.ids.forEach((id,i)=>{const nd=nodes[id];if(!nd||!nd.tags)return;const t=nd.tags;const c=pointAtS(w.p,w.s[i]);
    const isX=t.highway==='crossing'||t.crossing||t['crossing:markings'];
@@ -1090,7 +1118,7 @@ function buildFromOsm(data,center,frameM,opts){
    const back=(maxW[id]/2+2)*f; const s=i===0?back:w.len-back; if(s<0||s>w.len)return;const c=pointAtS(w.p,s);
    const off=inc>0?W/2+1.2*f:-(W/2+1.2*f);
    syms.push({type:'sym',kind:'lsa',x:c.x-Math.sin(c.ang)*off,y:c.y+Math.cos(c.ang)*off,rot:c.ang+(inc>0?0:Math.PI)+Math.PI/2,s:clamp(0.8*f/8,0.6,2.2),...base});});
-  out.push({type:'road',grp:1,layer:w.layer,pts:w.p,w:W,cw:Math.max(1.4,0.16*f),marks,decos,lock:1,...base});
+  out.push({type:'road',grp:1,layer:w.layer,pts:w.p,w:W,cw:Math.max(1.4,0.16*f),marks,decos,lock:1,...(w.park?{park:1}:{}),...base});
   w.Wworld=W;
  }
  // Schienen
@@ -1132,7 +1160,9 @@ function turnGlyph(c,kinds,len,wid){
 }
 function drawDeco(c,d){
  c.save(); c.translate(d.x,d.y); c.rotate(d.ang); c.fillStyle='#111'; c.strokeStyle='#111';
- if(d.kind==='turn') turnGlyph(c,d.turn,d.len,d.wid);
+ if(d.kind==='P'){c.restore();c.save();c.translate(d.x,d.y);const z=d.len;rr(c,-z/2,-z/2,z,z,z*0.18);c.fillStyle='#1f5fd6';c.fill();c.fillStyle='#fff';c.font=`bold ${z*0.78}px Arial, sans-serif`;c.textAlign='center';c.textBaseline='middle';c.fillText('P',0,z*0.05);}
+ else if(d.kind==='stall'){c.strokeStyle='#666';c.lineWidth=1.6;c.strokeRect(-d.wid/2,-d.len/2,d.wid,d.len);for(let x=-d.wid/2+d.wid/4;x<d.wid/2;x+=d.wid/4){c.beginPath();c.moveTo(x,-d.len/2);c.lineTo(x,d.len/2);c.stroke();}}
+ else if(d.kind==='turn') turnGlyph(c,d.turn,d.len,d.wid);
  else if(d.kind==='zebra'){const sw=d.sw||d.len*0.17;const n=Math.max(3,Math.floor(d.wid/(sw*2)));const st=d.wid/n;for(let i=0;i<n;i++){c.fillRect(-d.len/2,-d.wid/2+i*st+(st-sw)/2,d.len,sw);}}
  else if(d.kind==='furt'){c.setLineDash([d.len*0.35,d.len*0.25]);c.lineWidth=Math.max(1.4,d.len*0.12);for(const x of [-d.len/2,d.len/2]){c.beginPath();c.moveTo(x,-d.wid/2);c.lineTo(x,d.wid/2);c.stroke();}}
  c.restore();
@@ -1142,6 +1172,7 @@ function drawRoads(c,roads){
  c.save(); c.lineCap='round'; c.lineJoin='round'; c.setLineDash([]);
  for(const ly of layers){
   const inL=roads.filter(r=>(r.layer||0)===ly);
+  for(const r of inL){if(!r.area)continue;if(r.fill){tracePath(c,r.pts,false);c.closePath();c.fillStyle=r.fill;c.fill();}for(const mk of (r.marks||[]))drawLine(c,{style:mk.style,w:mk.w,color:mk.color||'#111111',pts:mk.pts});}
   for(const g of [0,1]){
    const rs=inL.filter(r=>r.grp===g&&r.w>0);
    c.strokeStyle='#111';
@@ -1149,7 +1180,7 @@ function drawRoads(c,roads){
    c.strokeStyle='#fff';
    for(const r of rs){tracePath(c,r.pts,false);c.lineWidth=r.w;c.stroke();}
   }
-  for(const r of inL){for(const mk of (r.marks||[]))drawLine(c,{style:mk.style,w:mk.w,color:'#111111',pts:mk.pts});for(const d of (r.decos||[]))drawDeco(c,d);}
+  for(const r of inL){if(!r.area)for(const mk of (r.marks||[]))drawLine(c,{style:mk.style,w:mk.w,color:mk.color||'#111111',pts:mk.pts});for(const d of (r.decos||[]))drawDeco(c,d);}
  }
  c.restore();
 }
@@ -1198,6 +1229,8 @@ function legendItems(){
  for(const [k,v] of Object.entries(LST)) if(v.legend&&!seen.has(v.legend)&&doc.objs.some(o=>o.type==='line'&&o.style===k)){it.push({k:'line',st:k,text:v.legend});seen.add(v.legend);}
  if(typeof doc.meta.northRot==='number'&&!seen.has(SYM.nord.name)){it.push({k:'sym',s:'nord',text:SYM.nord.name});seen.add(SYM.nord.name);}
  const dk=new Set();for(const o of doc.objs)if(o.type==='road')for(const d of (o.decos||[]))dk.add(d.kind);
+ if(dk.has('P'))it.push({k:'deco',d:{kind:'P'},text:'Parkplatz / Parkfläche'});
+ if(doc.objs.some(o=>o.type==='road'&&o.park))it.push({k:'deco',d:{kind:'stall'},text:'Parkstreifen'});
  if(dk.has('zebra'))it.push({k:'deco',d:{kind:'zebra'},text:'Fußgängerüberweg'});
  if(dk.has('furt'))it.push({k:'deco',d:{kind:'furt'},text:'Fußgängerfurt (LSA)'});
  if(dk.has('turn'))it.push({k:'deco',d:{kind:'turn',turn:'through;right'},text:'Fahrstreifen mit Richtungspfeil'});
@@ -1210,7 +1243,7 @@ function legendIcon(c,it,x,y,w,h){
  if(it.k==='veh'){const v=VEH[it.p.kind];const sc=Math.min(w*0.92/v.L,h*0.85/v.B);c.scale(sc,sc);drawVehShape(c,it.p.kind,it.p.color);}
  else if(it.k==='sym'){const s=SYM[it.s];const sc=Math.min(w*0.85/s.w,h*0.85/s.h);c.scale(sc,sc);s.draw(c);}
  else if(it.k==='deco'){const d=it.d;const sc=Math.min(w,h)/40;c.scale(sc,sc);c.fillStyle='#111';c.strokeStyle='#111';
-  if(d.kind==='turn'){c.rotate(-Math.PI/2);turnGlyph(c,d.turn,34,24);}else drawDeco(c,{...d,x:0,y:0,ang:0,len:d.kind==='zebra'?14:12,wid:34});}
+  if(d.kind==='turn'){c.rotate(-Math.PI/2);turnGlyph(c,d.turn,34,24);}else drawDeco(c,{...d,x:0,y:0,ang:0,len:d.kind==='zebra'?14:d.kind==='P'?28:d.kind==='stall'?14:12,wid:d.kind==='stall'?38:34});}
  else if(it.k==='line'&&it.st==='rails'){const sc=0.16;c.scale(sc,sc);const L2=w/sc/2-3;for(const y of [-5,5]){c.beginPath();c.moveTo(-L2,y);c.lineTo(L2,y);c.lineWidth=2;c.strokeStyle='#111';c.stroke();}}
  else if(it.k==='line'){const sc=0.16;c.scale(sc,sc);const L=w/sc/2-3;drawLine(c,{style:it.st,w:2.5,color:'#111111',pts:[{x:-L,y:0},{x:L,y:0}]});}
  else if(it.k==='dim'){const sc=0.16;c.scale(sc,sc);const L=w/sc/2-6;drawDim(c,{a:{x:-L,y:12},b:{x:L,y:12},value:'5'});}
@@ -1300,7 +1333,7 @@ async function openPdf(){
 }
 
 /* ================= Automatische Updates ================= */
-const WEB_BUILD=14, WEB_VERSION='1.12';
+const WEB_BUILD=15, WEB_VERSION='1.13';
 const UPD_DEFAULT='https://totestierux.github.io/unfallskizze/';
 const updBase=()=>{let u=(S.updUrl||UPD_DEFAULT).trim();if(!u)return '';if(!/^https:\/\//i.test(u))u='https://'+u.replace(/^http:\/\//i,'');return u.replace(/\/+$/,'')+'/';};
 async function checkUpdates(manual){
